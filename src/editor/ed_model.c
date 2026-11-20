@@ -353,7 +353,7 @@ static void model_draw(void)
         s_spin = 0;
     }
 
-    ed_bars(1, "Up/Dn body  PgUp/Dn anim  drag turn  wheel zoom  Spc turn");
+    ed_bars(2, "Up/Dn body  PgUp/Dn anim  drag turn  wheel zoom  Spc turn");
 }
 
 const struct ed_viewer ed_view_models = {

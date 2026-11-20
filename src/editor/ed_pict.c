@@ -165,7 +165,7 @@ static void pict_draw(void)
         ed_check(info, (s16)(y + 4 + 3 * ed_line()), "Show in the game's palette", &s_game_palette);
     }
 
-    ed_bars(0, "Up/Dn entry  Enter game palette  Tab next  F10 back");
+    ed_bars(1, "Up/Dn entry  Enter game palette  Tab next  F10 back");
 }
 
 const struct ed_viewer ed_view_pictures = {

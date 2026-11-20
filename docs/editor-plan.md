@@ -61,6 +61,10 @@ picker wait for the milestone that first needs them (M4).
 
 ## Phase 1: inspect the running game
 
+Done (M2), in the Game and Vars viewers. The mask overlay and the rooms
+a camera sees move to the camera and mask panels of Phase 4, which need
+them most.
+
 No data is saved in this phase.
 
 - Map panel: a top-down view of the floor, with rooms, collision boxes,
@@ -136,7 +140,7 @@ In this order:
 | Milestone | Result |
 |---|---|
 | M1 (done) | 640 x 480 mode, mouse, widgets; the five viewers in the new layout |
-| M2 | Inspector and map panel on the running game |
+| M2 (done) | Inspector and map panel on the running game |
 | M3 | Writers that pass the round-trip test |
 | M4 | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |
 | M5 and later | The authoring panels, in the Phase 4 order |

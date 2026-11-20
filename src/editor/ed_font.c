@@ -94,7 +94,7 @@ static void font_draw(void)
         }
         ed_text_game(x, cy, text, c == s_char ? g_ed.accent : g_ed.white);
     }
-    ed_bars(2, "Arrows or click: character  Tab next  F10 back");
+    ed_bars(3, "Arrows or click: character  Tab next  F10 back");
 }
 
 const struct ed_viewer ed_view_fonts = {

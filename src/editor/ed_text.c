@@ -167,7 +167,7 @@ static void text_draw(void)
             wrapped(x, (s16)(y + ed_line() + 2), (s16)(l.bottom.x2 - x - 4), l.bottom.y2, r->text);
         }
     }
-    ed_bars(3, "Up/Dn PgUp/PgDn record  click Find to search  Tab next");
+    ed_bars(4, "Up/Dn PgUp/PgDn record  click Find to search  Tab next");
 }
 
 const struct ed_viewer ed_view_texts = {

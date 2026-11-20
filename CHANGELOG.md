@@ -13,6 +13,12 @@ in the `VERSION` file, and `aitd --version` prints it.
   with the wheel, drag a model to turn it. Each viewer shows a picture or
   model at the game's 4:3 shape beside its list. The text viewer can
   search. The editor no longer opens on DOS, PSP, Vita and iOS.
+- The editor's Game viewer shows the game as it plays: F5 runs or stops
+  it under the editor and F6 steps it one frame. Actor boxes and the
+  room's collision boxes and zones are drawn over the picture, a map
+  shows the floor from above, and the selected object's position, angle,
+  life script and animation can be changed. The Vars viewer shows and
+  changes the script and game variables and lights the ones that changed.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

@@ -34,11 +34,23 @@ struct ed_viewer {
     void (*draw)(void);         /* draws the whole screen, under the bars */
 };
 
+extern const struct ed_viewer ed_view_game;
+extern const struct ed_viewer ed_view_vars;
 extern const struct ed_viewer ed_view_pictures;
 extern const struct ed_viewer ed_view_models;
 extern const struct ed_viewer ed_view_fonts;
 extern const struct ed_viewer ed_view_texts;
 extern const struct ed_viewer ed_view_life;
+
+/* The game under the editor (editor.c): whether it runs, run or stop it,
+ * run it for one frame. Only the Game viewer, the first, runs it. */
+int ed_running(void);
+void ed_run(int on);
+void ed_step(void);
+/* Switches to the viewer after this frame. */
+void ed_show(const struct ed_viewer *viewer);
+/* Opens the life viewer on a script. */
+void ed_life_show(int script);
 
 /* The viewers in their order on the top bar (ed_ui.c). */
 extern const struct ed_viewer *const g_ed_viewers[];

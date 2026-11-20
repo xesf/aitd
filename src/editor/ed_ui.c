@@ -22,7 +22,8 @@
 #include "editor/ed_ui.h"
 
 const struct ed_viewer *const g_ed_viewers[] = {
-    &ed_view_pictures, &ed_view_models, &ed_view_fonts, &ed_view_texts, &ed_view_life
+    &ed_view_game, &ed_view_pictures, &ed_view_models, &ed_view_fonts, &ed_view_texts,
+    &ed_view_life, &ed_view_vars
 };
 const int g_ed_viewer_count = (int)(sizeof(g_ed_viewers) / sizeof(g_ed_viewers[0]));
 

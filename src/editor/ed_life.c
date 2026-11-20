@@ -435,6 +435,14 @@ static int s_user_row, s_user_first;
 static int s_users[256];        /* the objects that run the script */
 static int s_user_count;
 
+void ed_life_show(int script)
+{
+    s_entry = script;
+    s_object = -1;
+    ed_list_follow(&s_entry);
+    ed_show(&ed_view_life);
+}
+
 static void life_open(void)
 {
     struct pak pak;
@@ -613,7 +621,7 @@ static void life_draw(void)
     if (s_entry != entry) {
         s_user_first = 0;
     }
-    ed_bars(4, "L/R script  Up/Dn line  Enter next object in the room");
+    ed_bars(5, "L/R script  Up/Dn line  Enter next object in the room");
 }
 
 const struct ed_viewer ed_view_life = {
