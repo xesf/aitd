@@ -124,6 +124,7 @@ extern const int g_ed_viewer_count;
 /* Colours of the palette on screen nearest to the editor's own. */
 struct ed_colours {
     u8 black, white, grey, dim, accent, select;
+    u8 flow, label, number, variable;   /* scripts: control flow, labels, ... */
 };
 
 extern struct ed_colours g_ed;
@@ -257,9 +258,34 @@ struct ed_textarea {
     int first;                  /* the first line shown */
     int error_line;
     int changed;
+    int readonly;               /* the keys move the cursor only */
+    /* a colour for each of the line's n characters, or NULL: all white */
+    void (*highlight)(const char *line, size_t n, u8 *colours);
+    /* a character for the gutter before line n (from 0), or NULL */
+    char (*mark)(int line);
 };
 void ed_textarea_set(struct ed_textarea *t, const char *text);
 void ed_textarea(s16 x1, s16 y1, s16 x2, s16 y2, struct ed_textarea *t);
+/* The colours of a line of a life script or a track (ed_highlight.c). */
+void ed_highlight_script(const char *line, size_t n, u8 *colours);
+void ed_highlight_track(const char *line, size_t n, u8 *colours);
+
+/* The tracks a life script goes with (ed_linked.c): those of the objects
+ * that run it, in track mode 3, and those its MOVE 3 <n> start. */
+enum { ED_LINKED_MAX = 32 };
+struct ed_linked {
+    int tracks[ED_LINKED_MAX], count, selected;
+};
+struct world_object;
+void ed_linked_find(struct ed_linked *l, int script, const char *text,
+                    const struct world_object *(*object)(int index), int objects);
+/* The pane: the selected track's text, read only, < and > to go through
+ * them, and with can_edit an Edit in Tracks button. Returns 1 when
+ * another track was chosen, 2 for Edit in Tracks. */
+int ed_linked_draw(const struct ed_box *box, struct ed_linked *l, struct ed_textarea *area,
+                   int can_edit);
+/* The tracks viewer with track n chosen (a project's). */
+void ed_tracks_show(int n);
 
 /* Draws the open drop-down over the screen; last thing in a frame. */
 void ed_overlays(void);

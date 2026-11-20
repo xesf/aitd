@@ -32,6 +32,7 @@ enum { MAX_TRACKS = 512, MAX_POINTS = 128 };
 static int s_numbers[MAX_TRACKS];
 static int s_count, s_row, s_first, s_scanned;
 static int s_loaded = -1, s_dirty;
+static int s_show = -1;                 /* ed_tracks_show's */
 static struct ed_textarea s_area;
 static char s_check[200];
 
@@ -502,10 +503,23 @@ static void tracks_draw(void)
     }
     if (!s_scanned) {
         scan();
-        if (s_count > 0) {
+        if (s_count > 0 && s_show < 0) {
             load(s_numbers[0]);
         }
     }
+    if (s_show >= 0) {
+        int i;
+
+        for (i = 0; i < s_count; i++) {
+            if (s_numbers[i] == s_show) {
+                s_row = i;
+                ed_list_follow(&s_row);
+                load(s_show);
+            }
+        }
+        s_show = -1;
+    }
+    s_area.highlight = ed_highlight_track;
     list.x1 = 0;
     list.x2 = 159;
     list.y1 = top;
@@ -573,6 +587,13 @@ static void tracks_draw(void)
     }
     map_draw();
     ed_bars(11, "drag a point; with Add, click the floor  Escape lets go of the text");
+}
+
+void ed_tracks_show(int n)
+{
+    s_show = n;
+    s_scanned = 0;          /* the script viewer may have made it */
+    ed_show(&ed_view_tracks);
 }
 
 static void tracks_key(int sc)

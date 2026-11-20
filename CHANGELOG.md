@@ -78,6 +78,11 @@ in the `VERSION` file, and `aitd --version` prints it.
   makes a standing frame for a body whose bones the animation does not
   fit, and the check reports an animation played on a body with another
   number of bones, and an OBJ file that does not import.
+- Life scripts as text show an IF as a block closed by ENDIF, with ELSE
+  where the original jumps past one, and a project's scripts can be
+  written that way. The editor colours scripts and tracks, and shows the
+  track that goes with a life script beside it, for a project and for
+  the shipped games.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

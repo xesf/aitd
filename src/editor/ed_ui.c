@@ -61,6 +61,10 @@ void ed_use_palette(const u8 *palette)
     g_ed.dim = nearest(palette, 60, 60, 60);
     g_ed.accent = nearest(palette, 255, 200, 40);
     g_ed.select = nearest(palette, 40, 70, 160);
+    g_ed.flow = nearest(palette, 120, 180, 255);
+    g_ed.label = nearest(palette, 120, 230, 120);
+    g_ed.number = nearest(palette, 255, 110, 100);
+    g_ed.variable = nearest(palette, 240, 180, 120);
 }
 
 s16 ed_width(void)

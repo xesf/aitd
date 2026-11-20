@@ -1,9 +1,11 @@
 /*
- * ed_life.c - the life script viewer: every script of LISTLIFE.PAK as a
- * listing, with the game's variables shown at their current values, and
- * the objects that run the script. A > marks the lines the script ran the
- * last time it ran (life.c keeps them). Under the listing are the scripts
- * and the objects that run the selected one: click either to go to it.
+ * ed_life.c - the life script viewer: every script of LISTLIFE.PAK as
+ * text (life_text.c: IF ... ELSE ... ENDIF blocks, coloured), with the
+ * game's variables shown at their current values, and beside it the
+ * tracks it goes with (ed_linked.c). A bar marks the lines the script ran
+ * the last time it ran (life.c keeps them). Under the listing are the
+ * scripts and the objects that run the selected one: click either to go
+ * to it.
  *
  * In a game made with the engine the viewer is ed_script.c's instead:
  * the project's scripts as text, to change.
@@ -14,6 +16,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "aitd.h"
@@ -25,6 +28,7 @@
 #include "editor/ed_ui.h"
 #include "editor/life_ops.h"
 #include "editor/project.h"
+#include "editor/writer.h"
 
 enum { MAX_LINES = 2048, LINE_BYTES = 128 };
 
@@ -241,6 +245,13 @@ static int s_script_first;
 static int s_user_row, s_user_first;
 static int s_users[256];        /* the objects that run the script */
 static int s_user_count;
+static struct ed_textarea s_area;       /* the script as text */
+static int *s_line_at;                  /* each text line's word, or -1 */
+static int s_text_lines;
+static unsigned s_draws;
+static struct ed_linked s_linked;
+static struct ed_textarea s_track;
+static int s_track_shown = -1;
 
 void ed_life_show(int script)
 {
@@ -262,23 +273,50 @@ static void life_open(void)
     s_loaded = -1;
 }
 
-static void load(void)
+static s16 var_value(int v)
+{
+    return g_vars != NULL && v >= 0 && (u32)v < g_vars_size / 2 ? g_vars[v] : 0;
+}
+
+/* The script as text (life_text.c), its variables at their values. Kept
+ * where it was scrolled to: the values are read again as the game runs. */
+static void text_load(void)
 {
     u32 size = 0;
-    u8 *script;
+    u8 *script = pak_load("LISTLIFE.PAK", s_entry, &size);
+    char *text = NULL;
+    int first = s_area.first;
+    size_t cursor = s_area.cursor;
 
-    if (s_loaded == s_entry) {
-        return;
-    }
-    s_loaded = s_entry;
-    s_line = s_first = 0;
-    s_line_count = 0;
-    script = pak_load("LISTLIFE.PAK", s_entry, &size);
+    free(s_line_at);
+    s_line_at = NULL;
+    s_text_lines = 0;
     s_size = (int)size;
     if (script != NULL) {
-        disassemble(script, size);
+        life_text_values(var_value);
+        text = life_disassemble_lines(script, size, &s_line_at, &s_text_lines);
+        life_text_values(NULL);
         mem_free(script);
     }
+    ed_textarea_set(&s_area, text != NULL ? text : "; no such script\n");
+    free(text);
+    if (s_loaded == s_entry) {
+        s_area.first = first;
+        s_area.cursor = cursor < strlen(s_area.text) ? cursor : 0;
+    }
+}
+
+static void load(void)
+{
+    if (s_loaded == s_entry) {
+        if (++s_draws % 10 == 0) {
+            text_load();        /* the values as they are now */
+        }
+        return;
+    }
+    text_load();
+    s_loaded = s_entry;
+    s_line = s_first = 0;
 }
 
 /* Enter: the next object of the current room that has a life. */
@@ -309,9 +347,6 @@ static void life_key(int sc)
         ed_script_key(sc);
         return;
     }
-    if (ed_list_key(sc, &s_line, s_line_count, 10)) {
-        return;
-    }
     switch (sc) {
     case ED_KEY_LEFT: if (s_entry > 0) s_entry--; s_object = -1; break;
     case ED_KEY_RIGHT: if (s_entry < s_count - 1) s_entry++; s_object = -1; break;
@@ -335,10 +370,32 @@ static int ran(int at)
     return 0;
 }
 
-static void row(int index, char *out, size_t size)
+static char mark(int line)
 {
-    snprintf(out, size, "%c%4d %*s%s", ran(s_lines[index].at) ? '>' : ' ', s_lines[index].at,
-             s_lines[index].depth * 2, "", s_lines[index].text);
+    return line < s_text_lines && s_line_at[line] >= 0 && ran(s_line_at[line]) ? '>' : ' ';
+}
+
+static const struct world_object *object_at(int index)
+{
+    return object_get(index);
+}
+
+static void track_pane(const struct ed_box *box)
+{
+    ed_linked_find(&s_linked, s_entry, s_area.text, object_at, g_object_count);
+    if (s_linked.count > 0 && s_linked.tracks[s_linked.selected] != s_track_shown) {
+        u32 size = 0;
+        u8 *track = pak_load("LISTTRAK.PAK", s_linked.tracks[s_linked.selected], &size);
+        char *text = track != NULL ? track_disassemble(track, size) : NULL;
+
+        s_track_shown = s_linked.tracks[s_linked.selected];
+        ed_textarea_set(&s_track, text != NULL ? text : "; LISTTRAK has no such track\n");
+        free(text);
+        if (track != NULL) {
+            mem_free(track);
+        }
+    }
+    ed_linked_draw(box, &s_linked, &s_track, 0);
 }
 
 static const char *object_name(int index)
@@ -418,10 +475,18 @@ static void life_draw(void)
     users.x2 = listing.x2;
     users.y2 = scripts.y2;
 
-    snprintf(line, sizeof(line), "LISTLIFE %d of %d, %d bytes, %d lines", s_entry, s_count, s_size,
-             s_line_count);
+    listing.x2 = 419;
+    {
+        struct ed_box track = { 421, listing.y1, (s16)(ed_width() - 1), listing.y2 };
+
+        track_pane(&track);
+    }
+    snprintf(line, sizeof(line), "LISTLIFE %d of %d, %d bytes", s_entry, s_count, s_size);
     y = ed_panel(&listing, line);
-    ed_list(listing.x1, y, listing.x2, listing.y2, s_line_count, &s_line, &s_first, row);
+    s_area.readonly = 1;
+    s_area.highlight = ed_highlight_script;
+    s_area.mark = mark;
+    ed_textarea(listing.x1, y, listing.x2, listing.y2, &s_area);
 
     y = ed_panel(&scripts, "Scripts");
     if (ed_list(scripts.x1, y, scripts.x2, scripts.y2, s_count, &s_entry, &s_script_first,
@@ -449,7 +514,7 @@ static void life_draw(void)
     if (s_entry != entry) {
         s_user_first = 0;
     }
-    ed_bars(5, "L/R script  Up/Dn line  Enter next object in the room");
+    ed_bars(5, "L/R script  a bar marks what ran last  Enter next object in the room");
 }
 
 const struct ed_viewer ed_view_life = {

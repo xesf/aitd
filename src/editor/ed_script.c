@@ -20,6 +20,7 @@
 #include "editor/project.h"
 #include "editor/writer.h"
 #include "raster.h"
+#include "world.h"
 
 enum { MAX_SCRIPTS = 512 };
 
@@ -31,6 +32,10 @@ static int s_dirty;
 static struct ed_textarea s_area;
 static char s_check[200];
 static int s_scanned;
+static struct ed_linked s_linked;       /* the tracks beside the script */
+static struct ed_textarea s_track;
+static int s_track_shown = -1;
+static struct world_object *s_objects;
 
 static void path_of(char *out, size_t size, int n)
 {
@@ -163,6 +168,54 @@ static void script_row(int index, char *out, size_t size)
     snprintf(out, size, "%c%03d%s", n == s_loaded && s_dirty ? '*' : ' ', n, users);
 }
 
+static const struct world_object *object_at(int index)
+{
+    return &s_objects[index];
+}
+
+/* tracks/NNN.track into the pane */
+static void show_track(int n)
+{
+    char path[1200];
+    FILE *f;
+    long size;
+    char *text = NULL;
+
+    s_track_shown = n;
+    snprintf(path, sizeof(path), "%s/tracks/%03d.track", project_dir(), n);
+    if ((f = fopen(path, "rb")) != NULL) {
+        fseek(f, 0, SEEK_END);
+        size = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        text = malloc((size_t)size + 1);
+        if (text != NULL && fread(text, 1, (size_t)size, f) == (size_t)size) {
+            text[size] = '\0';
+        } else {
+            free(text);
+            text = NULL;
+        }
+        fclose(f);
+    }
+    ed_textarea_set(&s_track, text != NULL ? text : "; the project has no such track\n");
+    free(text);
+}
+
+static void track_pane(const struct ed_box *box)
+{
+    int count = 0;
+
+    s_objects = ed_objects(&count);
+    ed_linked_find(&s_linked, s_loaded, s_area.text, s_objects != NULL ? object_at : NULL,
+                   s_objects != NULL ? count : 0);
+    if (s_linked.count > 0 && s_linked.tracks[s_linked.selected] != s_track_shown) {
+        show_track(s_linked.tracks[s_linked.selected]);
+    }
+    if (ed_linked_draw(box, &s_linked, &s_track, 1) == 2) {
+        save();
+        ed_tracks_show(s_linked.tracks[s_linked.selected]);
+    }
+}
+
 void ed_script_draw(int tab)
 {
     struct ed_box list;
@@ -208,7 +261,13 @@ void ed_script_draw(int tab)
     raster_reset_clip();
 
     {
-        struct ed_box text = { 161, top, (s16)(ed_width() - 1), bottom };
+        struct ed_box text = { 161, top, 459, bottom };
+        struct ed_box track = { 461, top, (s16)(ed_width() - 1), bottom };
+
+        s_area.highlight = ed_highlight_script;
+        if (s_loaded >= 0) {
+            track_pane(&track);
+        }
         char title[64];
 
         snprintf(title, sizeof(title), s_loaded >= 0 ? "life/%03d.life%s" : "No script",

@@ -158,10 +158,17 @@ void text_table_release(struct wr_text_table *table);
 /* ---- life scripts (life_text.c) ------------------------------------------ */
 
 /* A script as text, one instruction a line, in the game's own opcode and
- * variable names (docs/scripting.md); jumps go to labels. Every word of
- * the script is in it: life_assemble gives back the same bytes. The text
- * is malloc'd. */
+ * variable names (docs/scripting.md). An IF whose jump fits is a block,
+ * IF ... ELSE ... ENDIF; other jumps go to labels. Every word of the
+ * script is in it: life_assemble gives back the same bytes. The text is
+ * malloc'd. */
 char *life_disassemble(const u8 *script, u32 size);
+/* The same, and the word each line starts at (-1 for a label, an ENDIF
+ * and the like), malloc'd in *line_at. */
+char *life_disassemble_lines(const u8 *script, u32 size, int **line_at, int *lines);
+/* With a function given, a variable shows its value (V3=5): a viewer's
+ * text, which does not assemble. NULL goes back. */
+void life_text_values(s16 (*value)(int var));
 /* Builds a script from that text. Returns 0, with the line and the reason
  * in `error`, when it cannot. */
 int life_assemble(const char *text, struct wbuf *out, char *error, size_t error_size);

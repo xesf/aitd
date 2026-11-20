@@ -116,8 +116,26 @@ END
 ```
 
 `ANIM_MOVE` takes the animations to stand, walk, run, stop, step back,
-turn right and turn left. Jumps go to labels such as `@20:`. To see how
-the original games write a script, list one of theirs:
+turn right and turn left.
+
+An `IF_` instruction without a label runs the lines up to its `ENDIF`,
+and an `ELSE` between them gives what runs when the test fails:
+
+```
+IF_INF DIST(1) 2000
+  MOVE 0 0
+  ANIM_REPEAT 0
+ELSE
+  MOVE 3 0
+  ANIM_REPEAT 9
+ENDIF
+END
+```
+
+Blocks go inside each other, and the indentation is only for reading.
+Other jumps (`GOTO`, `CASE`, an `IF_` with a label) go to labels such as
+`@20:`. To see how the original games write a script, list one of
+theirs:
 
 ```sh
 AITD_DATA_DIR=data/INDARK3 AITD_LIFE=647 ./aitd --stage=life-text
@@ -320,7 +338,19 @@ In a project, the editor's Life tab shows the project's scripts and the
 objects that run each one. Click the text to type in it; Escape lets go
 of the keyboard, so that Tab and the number keys switch tabs again. Each
 change is assembled at once: the first line that does not assemble is
-lit, and the reason is under the text.
+lit, and the reason is under the text. The text is coloured: control
+flow, labels, numbers, variables and comments each have a colour, and
+Enter starts the new line as far in as the one before.
+
+Beside the script is the track it goes with: the track of an object
+that runs the script in track mode 3, or one the script starts with
+`MOVE 3 <track>`. When there are more, **<** and **>** go through them,
+and **Edit in Tracks** opens the selected one in the Tracks tab.
+
+In a game that is not a project, the Life tab shows the game's scripts
+the same way, read only, with the variables at their values as the game
+runs, a bar beside the lines that ran the last time, and the track
+beside it.
 
 **New** makes the next script. Choosing another script, or leaving the
 tab, saves the one you were changing. **Build and play** saves it,

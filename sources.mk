@@ -55,6 +55,8 @@ ENGINE_SRC := \
 	src/editor/editor.c \
 	src/editor/ed_ui.c \
 	src/editor/ed_widget.c \
+	src/editor/ed_highlight.c \
+	src/editor/ed_linked.c \
 	src/editor/ed_font8.c \
 	src/editor/ed_pict.c \
 	src/editor/ed_model.c \

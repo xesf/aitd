@@ -352,6 +352,11 @@ static void area_key(int sc)
     int col = (int)(at - line_start(s, at)), line = line_of(s, at);
     char c;
 
+    if (t->readonly && sc != KEY_ESC && sc != ED_KEY_LEFT && sc != ED_KEY_RIGHT && sc != ED_KEY_UP
+        && sc != ED_KEY_DOWN && sc != ED_KEY_PGUP && sc != ED_KEY_PGDN && sc != ED_KEY_HOME
+        && sc != ED_KEY_END) {
+        return;
+    }
     switch (sc) {
     case KEY_ESC: s_area = NULL; return;
     case ED_KEY_LEFT: if (at > 0) at--; break;
@@ -362,7 +367,18 @@ static void area_key(int sc)
     case ED_KEY_PGDN: at = offset_of(s, line + 20, col); break;
     case ED_KEY_HOME: at = line_start(s, at); break;
     case ED_KEY_END: at = line_end(s, at); break;
-    case ED_KEY_ENTER: area_insert(t, "\n", 1); s_area_follow = 1; return;
+    case ED_KEY_ENTER: {
+        /* the new line starts as far in as this one */
+        char lead[66] = "\n";
+        size_t k = line_start(s, at), n = 1;
+
+        while ((s[k] == ' ' || s[k] == '\t') && n < sizeof(lead) - 1 && k < at) {
+            lead[n++] = s[k++];
+        }
+        area_insert(t, lead, n);
+        s_area_follow = 1;
+        return;
+    }
     case 0x0f: area_insert(t, "  ", 2); s_area_follow = 1; return;     /* Tab */
     case KEY_BACKSPACE:
         if (at > 0) {
@@ -439,10 +455,35 @@ void ed_textarea(s16 x1, s16 y1, s16 x2, s16 y2, struct ed_textarea *t)
             }
             snprintf(number, sizeof(number), "%4d", line + 1);
             ed_text((s16)(x1 + 1), (s16)(y + 1), number, line + 1 == t->error_line ? g_ed.accent : g_ed.grey);
+            if (t->mark != NULL) {
+                char m = t->mark(line);
+
+                if (m != '\0' && m != ' ') {       /* a bar beside the line */
+                    ed_rect((s16)(x1 + GUTTER - 6), y, (s16)(x1 + GUTTER - 3), (s16)(y + ed_line() - 1),
+                            g_ed.accent);
+                }
+            }
             n = n < sizeof(text) - 1 ? n : sizeof(text) - 1;
             memcpy(text, p, n);
             text[n] = '\0';
-            ed_text((s16)(x1 + GUTTER), (s16)(y + 1), text, g_ed.white);
+            if (t->highlight != NULL) {
+                u8 colours[256];
+                size_t a = 0, b;
+
+                t->highlight(text, n, colours);
+                while (a < n) {
+                    char run[256];
+
+                    for (b = a; b < n && colours[b] == colours[a]; b++) {
+                    }
+                    memcpy(run, text + a, b - a);
+                    run[b - a] = '\0';
+                    ed_text((s16)(x1 + GUTTER + 8 * (int)a), (s16)(y + 1), run, colours[a]);
+                    a = b;
+                }
+            } else {
+                ed_text((s16)(x1 + GUTTER), (s16)(y + 1), text, g_ed.white);
+            }
             if (focused && line == cursor_line && (timer_get_ms() / 50) % 2 == 0) {
                 s16 cx = (s16)(x1 + GUTTER + 8 * (int)(t->cursor - line_start(t->text, t->cursor)));
 
