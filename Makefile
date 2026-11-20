@@ -268,9 +268,11 @@ $(addprefix run-,$(GAMES)): run-%: $(TARGET)
 # A game made with the engine (docs/projects.md): a new one from the
 # starter kit, its data built into PROJECT/build, and played.
 PROJECT ?= mygame
-.PHONY: project pack play
+.PHONY: project pack play project-check
 project: $(TARGET)
 	AITD_PROJECT=$(abspath $(PROJECT)) ./$(TARGET) --stage=new
+project-check: $(TARGET)
+	AITD_PROJECT=$(abspath $(PROJECT)) ./$(TARGET) --stage=project-check
 pack: $(TARGET)
 	AITD_PROJECT=$(abspath $(PROJECT)) ./$(TARGET) --stage=pack
 play: pack
@@ -294,6 +296,7 @@ check: $(TARGET)
 	done
 	@rm -rf $(BUILD)/check-project; \
 	(AITD_PROJECT=$(CURDIR)/$(BUILD)/check-project ./$(TARGET) --stage=new \
+	 && AITD_PROJECT=$(CURDIR)/$(BUILD)/check-project ./$(TARGET) --stage=project-check \
 	 && AITD_PROJECT=$(CURDIR)/$(BUILD)/check-project ./$(TARGET) --stage=pack \
 	 && AITD_DATA_DIR=$(CURDIR)/$(BUILD)/check-project/build AITD_NO_SOUND=1 \
 	    AITD_INPUT="20-200:u" AITD_FRAMES=$(FRAMES) AITD_TIMEOUT=$(TIMEOUT) \

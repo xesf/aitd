@@ -169,15 +169,20 @@ In this order:
 
 ## Phase 5: play-test
 
-The Rooms viewer's Build and play is the first part of it (M5): it saves
-the floor file, builds the project and reloads the floor in the running
-game.
+Done (M15).
 
-- F5 plays from the current room with the current changes, after the
-  resource caches reload. F10 goes back to the editor.
-- A project check, run without a window through the harness: every room
-  can be reached, every script parses, every body and animation that is
-  used exists.
+- Build and play, on every project tab, saves the project, builds it,
+  reloads the floor (or starts the game again after a change to what a
+  game reads when it starts: objects, texts, the font, scripts' caches,
+  tracks, bodies, animations) and plays it in the Game viewer. F5 stops
+  it; F10 goes back to the editor's tabs.
+- `--stage=project-check` (`make project-check`) checks a project without
+  a window: scripts and tracks that do not assemble; bodies, animations,
+  scripts, tracks, texts, sounds, music, floors and rooms that objects
+  and scripts name and the project has not; the start room and the
+  rooms no camera shows; rooms no room link reaches from the start room.
+  `make check` runs it on a new project. The Check viewer runs it in the
+  editor.
 
 ## Milestones
 
@@ -197,4 +202,4 @@ game.
 | M12 (done) | A project's texts and its own font, edited and built into the game |
 | M13 (done) | Sound and music: WAVE and MIDI files of the project's own, packed and heard |
 | M14 (done) | Bodies from OBJ files and key frames edited bone by bone: Phase 4 done |
-| M15 | Phase 5: the play-test loop and a project check run without a window |
+| M15 (done) | Phase 5: Build and play plays; the project check, without a window and in the editor |

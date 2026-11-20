@@ -1859,6 +1859,34 @@ int project_pack(const char *dir)
 
 /* ---- reading PROJECT.INI at start-up (game.c) ---------------------------- */
 
+int project_settings_of(const char *dir, char *name, size_t name_size, int *start_floor,
+                        int *start_room)
+{
+    u32 size;
+    u8 *text = read_file(dir, "project.ini", &size);
+    const char *p;
+
+    if (text == NULL) {
+        return 0;
+    }
+    *start_floor = ini_int((const char *)text, "start_floor", 0);
+    *start_room = ini_int((const char *)text, "start_room", 0);
+    snprintf(name, name_size, "New Game");
+    p = strstr((const char *)text, "name=");
+    if (p != NULL) {
+        size_t k = 0;
+
+        p += 5;
+        while (p[k] != '\0' && p[k] != '\r' && p[k] != '\n' && k + 1 < name_size) {
+            name[k] = p[k];
+            k++;
+        }
+        name[k] = '\0';
+    }
+    free(text);
+    return 1;
+}
+
 int project_settings(char *name, size_t name_size, int *start_floor, int *start_room)
 {
     char path[1024];

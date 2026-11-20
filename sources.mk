@@ -70,6 +70,7 @@ ENGINE_SRC := \
 	src/editor/roundtrip.c \
 	src/editor/kit.c \
 	src/editor/project.c \
+	src/editor/project_check.c \
 	src/editor/png.c \
 	src/editor/ed_game.c \
 	src/editor/ed_vars.c \
@@ -83,6 +84,7 @@ ENGINE_SRC := \
 	src/editor/ed_ptext.c \
 	src/editor/ed_sounds.c \
 	src/editor/ed_anims.c \
+	src/editor/ed_check.c \
 	src/platforms/common.c \
 	src/platforms/mixer.c
 

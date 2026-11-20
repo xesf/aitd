@@ -193,6 +193,12 @@ static int run_presenting_loop(const char *label)
     return 0;
 }
 
+static void check_line(int error, const char *where, const char *what, void *user)
+{
+    (void)user;
+    printf("%s: %s: %s\n", error ? "error" : "warning", where, what);
+}
+
 int harness_run(int argc, char **argv)
 {
     const char *stage = NULL;
@@ -355,6 +361,22 @@ int harness_run(int argc, char **argv)
         mem_free(script);
         engine_shutdown();
         return 1;
+    }
+
+    if (strcmp(stage, "project-check") == 0) {
+        /* AITD_PROJECT=<folder>: the project's sources checked
+         * (editor/project_check.c); fails on errors. */
+        const char *dir = getenv("AITD_PROJECT");
+        int errors, warnings = 0;
+
+        if (dir == NULL || dir[0] == '\0') {
+            fprintf(stderr, "set AITD_PROJECT to the project's folder\n");
+            exit(1);
+        }
+        errors = project_check(dir, check_line, NULL, &warnings);
+        printf("project-check: %d error%s, %d warning%s\n", errors, errors == 1 ? "" : "s",
+               warnings, warnings == 1 ? "" : "s");
+        return errors == 0 ? 1 : (exit(1), 1);
     }
 
     if (strcmp(stage, "new") == 0 || strcmp(stage, "pack") == 0) {

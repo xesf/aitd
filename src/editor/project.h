@@ -107,6 +107,17 @@ int project_obj_body(const char *dir, const char *name, struct wbuf *out);
 int project_texts_load(const char *dir, struct wr_text_table *table);
 int project_texts_save(const char *dir, const struct wr_text_table *table);
 
+/* The same from a project's own project.ini. */
+int project_settings_of(const char *dir, char *name, size_t name_size, int *start_floor,
+                        int *start_room);
+
+/* Checks a project's sources (project_check.c): every problem goes to
+ * `report`, an error or a warning, with where it is. Returns the number
+ * of errors; *warnings gets the warnings. */
+int project_check(const char *dir, void (*report)(int error, const char *where, const char *what,
+                                                  void *user),
+                  void *user, int *warnings);
+
 /* The project the data folder was built from (project_dir= in
  * PROJECT.INI, which the pack step writes), or NULL. */
 const char *project_dir(void);

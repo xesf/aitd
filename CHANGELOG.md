@@ -62,6 +62,10 @@ in the `VERSION` file, and `aitd --version` prints it.
 - Static bodies from OBJ files, coloured in the figures' colours, and in
   a project the editor's Models tab edits animations key frame by key
   frame, bone by bone.
+- Build and play now plays the game straight away. `make project-check`
+  and the editor's Check tab list what a project's objects and scripts
+  name and the project does not have, scripts that do not assemble, and
+  rooms no camera shows or no link reaches.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

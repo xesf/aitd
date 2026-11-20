@@ -700,7 +700,7 @@ static void game_open(void)
     s_fit = 1;
     if (s_reload) {
         s_reload = 0;
-        ed_step();              /* the scene loop reloads the floor */
+        ed_run(1);              /* the scene loop reloads the floor, and plays */
     }
 }
 

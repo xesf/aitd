@@ -207,6 +207,7 @@ all of them unattended. `./aitd --stage=game` enters the world directly (`AITD_F
 | `--stage=life-text` + `AITD_LIFE=n` | script n of `LISTLIFE.PAK` as text; with `AITD_TRACK=n`, track n of `LISTTRAK.PAK` |
 | `AITD_TRACE_OBJECT=n` | the actor of object n every 30 frames: position, beta, animation, track |
 | `--stage=new` / `--stage=pack` + `AITD_PROJECT=dir` | a new game from the starter kit, or its data built into `dir/build` (`docs/projects.md`) |
+| `--stage=project-check` + `AITD_PROJECT=dir` | a project's sources checked: what it names and has not; fails on errors (`make project-check`) |
 | `AITD_TRACE_FILES=1` | every data file name the engine looks up |
 | `AITD_DUMP_EVERY=n` + `AITD_DUMP_FRAME=prefix` | PPM of the presented screen every n polls |
 | `AITD_TRACE=1` | per-frame player state on stderr |

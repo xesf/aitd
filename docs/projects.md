@@ -162,7 +162,7 @@ In the editor's Masks tab:
 3. Set the zone: **Zone behind box** takes what lies behind that box as
    the camera sees it, or type the four values. The plan under the
    picture shows the room's boxes and the zone.
-4. **Build and play**, then F5 in the Game tab, and walk behind it.
+4. **Build and play**, and walk behind it.
 
 The engine draws a mask over an actor whose whole box is inside the
 zone.
@@ -302,8 +302,8 @@ lit, and the reason is under the text.
 
 **New** makes the next script. Choosing another script, or leaving the
 tab, saves the one you were changing. **Build and play** saves it,
-builds the project and reloads the floor; the game reads the scripts
-again when it runs (F5 in the Game tab).
+builds the project, reloads the floor with the new scripts and plays
+it in the Game tab; F5 stops it.
 
 ## Change rooms in the editor
 
@@ -316,8 +316,8 @@ rooms of the floor the game is on, from above:
   deletes boxes and zones.
 - **Save** writes `floorNN.txt`. The editor writes the whole file, so the
   comments in it are lost.
-- **Build and play** saves, builds the project and reloads the floor in
-  the game. The Game tab then shows the new room, stopped; F5 runs it.
+- **Build and play** saves, builds the project, reloads the floor and
+  plays it in the Game tab. F5 stops it.
 
 The Cameras tab works on the same floor:
 
@@ -334,6 +334,20 @@ The Cameras tab works on the same floor:
 Save, Build and play and Revert work on both tabs together. The editor
 finds the project's folder in `build/PROJECT.INI`, which the pack step
 writes.
+
+## Check a project
+
+```sh
+make project-check PROJECT=mygame
+```
+
+checks the project's sources without building them, and the editor's
+Check tab does the same. Errors are what stops the build or the game: a
+script or a track that does not assemble, and a body, animation, script,
+track, text, sound, music, floor or room that an object or a script
+names and the project has not. Warnings are rooms no camera shows and
+rooms no room link reaches from the start room; a script may still
+move the player there.
 
 ## What is not there yet
 

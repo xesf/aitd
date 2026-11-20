@@ -364,9 +364,10 @@ void ed_floor_build_and_play(void)
         return;
     }
     if (s_restart) {
-        snprintf(s_status, sizeof(s_status), "Built; the game starts again");
+        snprintf(s_status, sizeof(s_status), "Built; the game starts again and plays (F5 stops)");
     } else {
-        snprintf(s_status, sizeof(s_status), "Built and reloaded floor %d", s_number);
+        snprintf(s_status, sizeof(s_status), "Built; floor %d reloaded and playing (F5 stops)",
+                 s_number);
     }
     ed_game_reload(s_restart);
     s_restart = 0;
