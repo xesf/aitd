@@ -1,0 +1,139 @@
+# Editor plan
+
+This plan turns the runtime editor (`src/editor/`) into a tool that can
+make a new game on this engine.
+
+## Decisions
+
+- **Base format: AITD3.** A new game uses the AITD3 profile as its base:
+  deflate PAKs, HYB sprites, ETAGE floors. It is the engine's reference
+  build and the most complete code path.
+- **Platforms: desktop and web.** The editor needs the 640 x 480 mode,
+  so it runs on macOS, Linux, Windows and web. On other hosts it stays
+  the 320 x 200 viewer it is today.
+- **Storage: project sources and a build step.** The editor edits source
+  assets in a project folder. A pack step builds the PAKs from them. The
+  editor never writes over a title's original files.
+
+## Screen
+
+The games draw at 320 x 200, or 640 x 400 in the Windows Time Gate build.
+The editor switches the window to 640 x 480 and shows the game frame in a
+view inside it:
+
+```
+0   ┌ tabs / menu ─────────────────────────────────────────────┐
+12  │ game view 320×200 (1×)       │ inspector 320×200         │
+212 ├──────────────────────────────┴───────────────────────────┤
+    │ map / list / script panel 640×256                        │
+468 ├ status / help ───────────────────────────────────────────┤
+480 └──────────────────────────────────────────────────────────┘
+```
+
+A key toggles the game view to 2× (640 x 400), with the panels drawn over
+it. The Time Gate 640 x 400 frame shows at 1×.
+
+## Phase 0: 640 x 480 editor screen
+
+- Add `platform_video_set_mode(width, height)` to `platform.h`. The
+  backends drop a frame whose size is not the window's, so the mode must
+  change before the editor presents. Implement it in `macos.m`,
+  `linux.c`, `windows.c` and `web.c`. Other hosts return 0 and keep the
+  current editor. 640 x 480 has square pixels, so the backend does not
+  stretch it to 4:3.
+- `editor_run` switches the mode, draws into its own 640 x 480 buffer,
+  and restores the mode on exit, with the screen, palette and 3D view it
+  restores today.
+- The game keeps rendering into its own buffer at its own size. The
+  editor copies that buffer into the game view at 1× or 2×. `g_scale` and
+  the game code do not change.
+- Mouse positions become framebuffer coordinates. `ed_ui` gets click,
+  drag and wheel input.
+- The screen stays 8 bit indexed in the game's palette.
+  `ed_use_palette` already picks the nearest editor colours.
+- `ed_ui` gets immediate-mode widgets: panel, button, check box, number
+  field (drag or type), text field, drop-down list, tree, scrolling list
+  with the mouse, modal dialog, file picker. A viewer gets a `mouse`
+  callback and the rectangle it draws in.
+
+## Phase 1: inspect the running game
+
+No data is saved in this phase.
+
+- Map panel: a top-down view of the floor, with rooms, collision boxes,
+  zones, cameras and their view, and actors.
+- Inspector: select an actor to read and change its position, rotation,
+  body, animation, life script, track and variables. Step one frame at a
+  time while the game is stopped.
+- Game view overlays: masks, zones, and the rooms the camera sees.
+- A table of the game variables and flags.
+
+## Phase 2: write data
+
+- Add a writer for each reader: PAK (stored first, deflate later),
+  floors, rooms and cameras, `OBJETS.ITD` and `DEFINES.ITD`, the text
+  table, life scripts.
+- `make check` reads, writes and compares the data of every title byte
+  for byte. The editor saves a format only when its writer passes this
+  test.
+- Writers copy fields that are not identified yet without change.
+- The editor saves into an overlay folder that the engine searches before
+  the data folder, as it does for the profile's `resolution_dir`.
+
+## Phase 3: projects
+
+- A `GAME_CUSTOM` profile, based on the AITD3 profile. `game_detect`
+  selects it when the data folder has a `project.ini`. Settings that are
+  fixed per title today move into that file: start floor and room, intro,
+  menu style, inventory style, message style, life script dialect.
+- A project folder holds source assets: PNG pictures, life scripts as
+  text, a text table, WAV samples, meshes. A command line tool
+  (`tools/aitdpack`) and the editor build the PAKs from them.
+- A new-game command makes a project with one floor, one room, one
+  camera, a player object and a start script.
+- A starter kit of original assets, because a new game cannot ship data
+  from the original games: a font (the editor's 8 x 8 font to begin
+  with), interface frame sprites, a simple player body with idle and walk
+  animations, a few sounds.
+
+## Phase 4: authoring panels
+
+In this order:
+
+1. Rooms: bounds, collision boxes, zones, links between rooms. Edit them
+   in the map panel and with a handle in the game view.
+2. Cameras: position, angles, focal length; a wireframe preview of the
+   room from the camera; the rooms each camera sees.
+3. Backgrounds: import a PNG and reduce it to the room palette, with the
+   wireframe over it to line it up. A generated flat-shaded background
+   lets a game be played before it has art.
+4. Masks: paint them over the background and tie them to zones, with a
+   live preview.
+5. Objects: a table of flags, body, animation, life script, track and
+   inventory text.
+6. Life scripts: the life viewer becomes a text editor with an assembler
+   that uses the opcode names of `lifemap.c` and `docs/scripting.md`.
+   `ed_life_check` validates the result.
+7. Tracks: a waypoint editor in the map panel.
+8. Texts and fonts.
+9. Sound and music: WAV import; music as MIDI through `midi_tsf.c`.
+10. Bodies and animations: mesh import, bone selection and keyframes in
+    the model viewer.
+
+## Phase 5: play-test
+
+- F5 plays from the current room with the current changes, after the
+  resource caches reload. F10 goes back to the editor.
+- A project check, run without a window through the harness: every room
+  can be reached, every script parses, every body and animation that is
+  used exists.
+
+## Milestones
+
+| Milestone | Result |
+|---|---|
+| M1 | 640 x 480 mode, mouse, widgets; the five viewers in the new layout |
+| M2 | Inspector and map panel on the running game |
+| M3 | Writers that pass the round-trip test |
+| M4 | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |
+| M5 and later | The authoring panels, in the Phase 4 order |
