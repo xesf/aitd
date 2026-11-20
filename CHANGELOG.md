@@ -19,6 +19,13 @@ in the `VERSION` file, and `aitd --version` prints it.
   shows the floor from above, and the selected object's position, angle,
   life script and animation can be changed. The Vars viewer shows and
   changes the script and game variables and lights the ones that changed.
+- Writers for the containers, rooms, cameras, objects, variables, text
+  tables and life scripts. `make check` now also reads every file they
+  cover in each game, writes it back and checks that the bytes match.
+  Life scripts have a text form that assembles back to the same script.
+- The editor's text viewer changes a text and saves it into an `edits`
+  folder in the data folder (or `AITD_EDIT_DIR`). The game reads files
+  from that folder before its own.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

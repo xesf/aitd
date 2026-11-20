@@ -4,6 +4,10 @@
  * per record, and the selected record in full, wrapped, underneath. The
  * Find field keeps the records whose text or id holds what it says, case
  * ignored.
+ *
+ * The Text field changes the selected record. Save writes the language's
+ * text container, with the change, into the edits folder (writer.h), and
+ * the game reads it from there at once.
  */
 
 #include <ctype.h>
@@ -12,14 +16,20 @@
 #include <string.h>
 
 #include "aitd.h"
+#include "pak.h"
+#include "subsystems.h"
 #include "text.h"
 #include "editor/ed_ui.h"
+#include "editor/writer.h"
 
 static int s_selected;          /* a row of the filtered list */
 static int s_first;
 static char s_find[64];
 static char s_filtered[sizeof(s_find)];    /* what the rows were kept for */
 static int *s_rows;             /* the records the filter keeps */
+static char s_edit[256];        /* the selected record's text, being changed */
+static int s_edit_id = -1;      /* the record it belongs to */
+static char s_status[160];
 static int s_row_count;
 
 /* Whether `text` holds `part`, case ignored. */
@@ -129,6 +139,84 @@ static void wrapped(s16 x, s16 y, s16 width, s16 bottom, const char *text)
     }
 }
 
+/* Writes the text container with record `id` changed to `text`, into the
+ * edits folder, then reloads the table. Entry 0 holds the records. */
+static void save(int id, const char *text)
+{
+    const char *name = text_pak_name();
+    struct pak pak;
+    struct wr_entry *list = NULL;
+    u8 **data = NULL;
+    struct wr_text_table table;
+    struct wbuf entry, file;
+    int n, i, found = -1, ok = 0;
+
+    s_status[0] = '\0';
+    wb_init(&entry);
+    wb_init(&file);
+    if (!pak_open(&pak, name)) {
+        snprintf(s_status, sizeof(s_status), "Cannot open %s", name);
+        return;
+    }
+    n = pak_entry_count(&pak);
+    list = calloc((size_t)n, sizeof(*list));
+    data = calloc((size_t)n, sizeof(*data));
+    for (i = 0; i < n && list != NULL && data != NULL; i++) {
+        data[i] = pak_read_entry(&pak, i, &list[i].size);
+        list[i].data = data[i];
+        if (data[i] == NULL) {
+            list[i].size = 0;
+        }
+    }
+    pak_close(&pak);
+    if (list != NULL && data != NULL && n > 0 && data[0] != NULL
+        && text_parse(data[0], list[0].size, &table)) {
+        /* the writer must give back the entry as it is before it changes it */
+        text_build(&entry, &table);
+        if (entry.size == list[0].size && memcmp(entry.data, data[0], entry.size) == 0) {
+            for (i = 0; i < table.count && found < 0; i++) {
+                if (table.records[i].id == id) {
+                    found = i;
+                }
+            }
+        }
+        if (found >= 0) {
+            char *copy = malloc(strlen(text) + 1);
+
+            if (copy != NULL) {
+                strcpy(copy, text);
+                free(table.records[found].text);
+                table.records[found].text = copy;
+                wb_free(&entry);
+                wb_init(&entry);
+                text_build(&entry, &table);
+                list[0].data = entry.data;
+                list[0].size = (u32)entry.size;
+                pak_build(&file, list, n);
+                ok = !entry.failed && !file.failed && edit_save(name, file.data, file.size);
+            }
+        }
+        text_table_release(&table);
+    }
+    if (ok) {
+        text_table_load(name, 0);
+        filter();
+        snprintf(s_status, sizeof(s_status), "Saved %s/%s", edit_dir(), name);
+    } else if (found < 0) {
+        snprintf(s_status, sizeof(s_status),
+                 "Not saved: record %d, or the table does not write back as it was", id);
+    } else {
+        snprintf(s_status, sizeof(s_status), "Could not write into %s", edit_dir());
+    }
+    for (i = 0; i < n && data != NULL; i++) {
+        mem_free(data[i]);
+    }
+    free(data);
+    free(list);
+    wb_free(&entry);
+    wb_free(&file);
+}
+
 static void text_draw(void)
 {
     struct ed_layout l;
@@ -164,10 +252,22 @@ static void text_draw(void)
                  r->width);
         ed_text(x, y, line, g_ed.accent);
         if (r->text != NULL) {
-            wrapped(x, (s16)(y + ed_line() + 2), (s16)(l.bottom.x2 - x - 4), l.bottom.y2, r->text);
+            wrapped(x, (s16)(y + ed_line() + 2), (s16)(l.bottom.x2 - x - 4),
+                    (s16)(l.bottom.y2 - 2 * ed_widget_height() - 8), r->text);
         }
+        if (s_edit_id != r->id) {
+            snprintf(s_edit, sizeof(s_edit), "%s", r->text != NULL ? r->text : "");
+            s_edit_id = r->id;
+        }
+        y = (s16)(l.bottom.y2 - 2 * ed_widget_height() - 4);
+        ed_text(x, (s16)(y + 2), "Text", g_ed.grey);
+        if (ed_field((s16)(x + 40), y, (s16)(l.bottom.x2 - x - 104), s_edit, sizeof(s_edit))
+            | ed_button((s16)(l.bottom.x2 - 56), y, "Save")) {
+            save(r->id, s_edit);
+        }
+        ed_text(x, (s16)(y + ed_widget_height() + 4), s_status, g_ed.accent);
     }
-    ed_bars(4, "Up/Dn PgUp/PgDn record  click Find to search  Tab next");
+    ed_bars(4, "Up/Dn record  Find to search  Text, then Enter or Save  Tab next");
 }
 
 const struct ed_viewer ed_view_texts = {
