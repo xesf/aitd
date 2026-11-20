@@ -203,3 +203,4 @@ Done (M15).
 | M13 (done) | Sound and music: WAVE and MIDI files of the project's own, packed and heard |
 | M14 (done) | Bodies from OBJ files and key frames edited bone by bone: Phase 4 done |
 | M15 (done) | Phase 5: Build and play plays; the project check, without a window and in the editor |
+| M16 (done) | A project's in-game menu works and Quit ends it; deleting a camera keeps its pictures with the right cameras |

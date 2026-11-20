@@ -434,18 +434,14 @@ static void new_camera(void)
 
 static void delete_camera(void)
 {
-    int n = s_floor->camera_count;
-
-    if (!camera_valid() || n <= 1) {
+    /* the files are named by camera number, so this saves at once */
+    if (!camera_valid() || s_floor->camera_count <= 1 || !ed_floor_delete_camera(s_camera)) {
         return;                         /* a floor keeps one camera */
     }
-    memmove(&s_floor->cameras[s_camera], &s_floor->cameras[s_camera + 1],
-            sizeof(s_floor->cameras[0]) * (size_t)(n - s_camera - 1));
-    s_floor->camera_count = n - 1;
     if (s_camera >= s_floor->camera_count) {
         s_camera = s_floor->camera_count - 1;
     }
-    changed();
+    s_changes++;
 }
 
 static void picture_row(const struct ed_box *box)

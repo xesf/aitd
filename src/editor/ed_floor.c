@@ -13,6 +13,7 @@
 
 #include "aitd.h"
 #include "game.h"
+#include "platform.h"
 #include "world.h"
 #include "editor/ed_ui.h"
 #include "editor/project.h"
@@ -346,6 +347,76 @@ int ed_floor_save(void)
     }
     s_dirty = 0;
     snprintf(s_status, sizeof(s_status), "Saved floor%02d.txt", s_number);
+    return 1;
+}
+
+/* A camera's pictures and masks are named by its number: moving a file
+ * from camera `from` to `to` (or into backgrounds/deleted/ when to is
+ * -1), when it is there. */
+static void move_camera_files(const char *dir, int floor, int from, int to)
+{
+    char old_path[1300], new_path[1300], name[64];
+    int k;
+
+    for (k = -2; k < PROJECT_MASKS; k++) {
+        const char *suffix = k == -2 ? "" : k == -1 ? "_draft" : NULL;
+        char tail[16];
+
+        if (suffix == NULL) {
+            snprintf(tail, sizeof(tail), "_m%d", k);
+            suffix = tail;
+        }
+        snprintf(name, sizeof(name), "backgrounds/%02d_%02d%s.png", floor, from, suffix);
+        snprintf(old_path, sizeof(old_path), "%s/%s", dir, name);
+        if (to >= 0) {
+            snprintf(new_path, sizeof(new_path), "%s/backgrounds/%02d_%02d%s.png", dir, floor, to,
+                     suffix);
+        } else {
+            snprintf(new_path, sizeof(new_path), "%s/backgrounds/deleted", dir);
+            platform_make_dir(new_path);
+            snprintf(new_path, sizeof(new_path), "%s/backgrounds/deleted/%02d_%02d%s.png", dir,
+                     floor, from, suffix);
+        }
+        rename(old_path, new_path);     /* nothing when the file is not there */
+    }
+}
+
+int ed_floor_delete_camera(int c)
+{
+    const char *dir = project_dir();
+    int n, i, k;
+
+    if (s_floor == NULL || dir == NULL || c < 0 || c >= s_floor->camera_count
+        || s_floor->camera_count <= 1) {
+        return 0;
+    }
+    n = s_floor->camera_count;
+    for (i = 0; i < n; i++) {           /* every mask in memory, before the numbers move */
+        for (k = 0; k < s_floor->cameras[i].mask_count; k++) {
+            ed_floor_mask(i, k);
+        }
+    }
+    for (k = 0; k < PROJECT_MASKS; k++) {
+        free(s_bits[c][k]);
+    }
+    memmove(&s_floor->cameras[c], &s_floor->cameras[c + 1],
+            sizeof(s_floor->cameras[0]) * (size_t)(n - c - 1));
+    memmove(&s_bits[c], &s_bits[c + 1], sizeof(s_bits[0]) * (size_t)(n - c - 1));
+    memmove(&s_bits_dirty[c], &s_bits_dirty[c + 1], sizeof(s_bits_dirty[0]) * (size_t)(n - c - 1));
+    memset(&s_bits[n - 1], 0, sizeof(s_bits[0]));
+    memset(&s_bits_dirty[n - 1], 0, sizeof(s_bits_dirty[0]));
+    s_floor->camera_count = n - 1;
+    /* the files follow their cameras: the deleted one's are kept apart */
+    move_camera_files(dir, s_number, c, -1);
+    for (i = c + 1; i < n; i++) {
+        move_camera_files(dir, s_number, i, i - 1);
+    }
+    s_dirty = 1;
+    if (!ed_floor_save()) {
+        return 0;
+    }
+    snprintf(s_status, sizeof(s_status), "Camera %d deleted and the floor saved; its pictures "
+             "are in backgrounds/deleted", c);
     return 1;
 }
 

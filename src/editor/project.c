@@ -216,7 +216,12 @@ int project_new(const char *dir)
                     "life=1 life_mode=1 anim=1 anim_type=1 track_mode=3 track_number=0\n")) {
         return 0;
     }
-    if (!write_text(dir, "texts.txt", "@1:New Game\r\n")
+    if (!write_text(dir, "texts.txt",
+                    "@1:New Game\r\n"
+                    "@41:Music off\r\n@42:Music on\r\n@43:Sound off\r\n@44:Sound on\r\n"
+                    "@45:Save the game\r\n@46:Load a game\r\n@47:Quit\r\n"
+                    "@48:Back to the game\r\n@49:Detail low\r\n@50:Detail high\r\n"
+                    "@53:Difficulty\r\n")
         || !write_text(dir, "life/000.life", s_player_life)
         || !write_text(dir, "life/001.life",
                        "; A guard: DO_MOVE follows its track (track_mode 3), the walk\n"
@@ -1737,7 +1742,9 @@ int project_font_save(const char *dir, const u8 *cells, int cw, int ch)
 
 static int pack_resources(const char *dir, const char *out_dir)
 {
-    static struct wr_entry e[0x15];
+    enum { ENTRIES = ITD_RESS_SAVE_SCREEN + 1 };
+    static struct wr_entry e[ENTRIES];
+    static u8 menu[64000 + AITD_PALETTE_BYTES];
     static u8 cells[KIT_FONT_CHARS * PROJECT_GLYPH * PROJECT_GLYPH];
     struct wbuf font, file;
     static const u8 one = 0;
@@ -1753,14 +1760,20 @@ static int pack_resources(const char *dir, const char *out_dir)
         wb_free(&font);
         return 0;
     }
-    for (i = 0; i < 0x15; i++) {
+    for (i = 0; i < ENTRIES; i++) {
         e[i].data = &one;               /* nothing yet: the interface's art */
         e[i].size = 1;
     }
     e[1].data = font.data;              /* the font, profile font_entry */
     e[1].size = (u32)font.size;
+    /* the in-game menu's screen, and the save screen's (picture.c) */
+    kit_menu_picture(menu, menu + 64000);
+    e[ITD_RESS_ESCAPE_MENU].data = menu;
+    e[ITD_RESS_ESCAPE_MENU].size = sizeof(menu);
+    e[ITD_RESS_SAVE_SCREEN].data = menu;
+    e[ITD_RESS_SAVE_SCREEN].size = sizeof(menu);
     wb_init(&file);
-    pak_build(&file, e, 0x15);
+    pak_build(&file, e, ENTRIES);
     ok = write_buffer(out_dir, "ITD_RESS.PAK", &file);
     wb_free(&font);
     return ok;

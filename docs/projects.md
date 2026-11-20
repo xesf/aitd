@@ -325,7 +325,10 @@ The Cameras tab works on the same floor:
   changes as you change the camera.
 - The side panel has the camera's values. **Aim at its room** turns the
   camera to the middle of the first room it shows. **New** copies the
-  selected camera, and **Delete** removes it; a floor keeps one camera.
+  selected camera, and **Delete** removes it: the cameras after it are
+  renumbered with their pictures and masks, its own files go to
+  `backgrounds/deleted`, and the floor is saved at once. A floor keeps
+  one camera.
 - **Shows** says which rooms the camera shows. **Own zone** gives the
   camera a zone in a room, so that two cameras can share a room.
 - The floor map shows the cameras and, as dots, the floor the selected
@@ -349,15 +352,17 @@ names and the project has not. Warnings are rooms no camera shows and
 rooms no room link reaches from the start room; a script may still
 move the player there.
 
-## What is not there yet
+## The in-game menu
 
-- Deleting a camera does not rename the pictures and masks of the
-  cameras after it (`backgrounds/NN_MM...`): rename them by hand.
+Escape opens the game's menu: back to the game, save, load, difficulty,
+music, sound, detail and quit, on a panel the kit draws. Its rows are
+texts 41 to 50 and 53 of `texts.txt` (a new project has them; the
+check warns when one is missing). Quit ends the program, as a project
+has no title menu to go back to.
+
+## What is not there yet
 
 - Animated bodies other than the kit's figure, except by writing the
   engine's format by hand.
-- The interface's art: the in-game menu (Escape) and the inventory show an
-  empty screen.
-- A title menu.
-
-The editor's later milestones add these (`docs/editor-plan.md`).
+- A title menu, and the inventory's art: the inventory shows an empty
+  screen.

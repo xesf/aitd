@@ -711,3 +711,40 @@ void kit_music_tune(struct wbuf *out)
     }
     wb_free(&t);
 }
+
+/* ---- the interface ------------------------------------------------------- */
+
+/* The in-game menu's screen (escape.c draws its eight rows from y 44, 14
+ * apart, centred, in colours 4 and, for the chosen one, 1 over 4): a dark
+ * ground and a framed panel behind the rows; its own 6 bit palette. */
+void kit_menu_picture(u8 *pixels, u8 *palette)
+{
+    int x, y, i;
+
+    memset(palette, 0, AITD_PALETTE_BYTES);
+    for (i = 0; i < 16; i++) {          /* 16..31: the ground, dark blue-grey */
+        palette[(16 + i) * 3] = (u8)(2 + i / 2);
+        palette[(16 + i) * 3 + 1] = (u8)(3 + i / 2);
+        palette[(16 + i) * 3 + 2] = (u8)(6 + i);
+    }
+    palette[1 * 3] = palette[1 * 3 + 1] = palette[1 * 3 + 2] = 63;    /* the chosen row */
+    palette[4 * 3] = 40;                                              /* the other rows */
+    palette[4 * 3 + 1] = 42;
+    palette[4 * 3 + 2] = 48;
+    palette[2 * 3] = 6;                                               /* the panel */
+    palette[2 * 3 + 1] = 7;
+    palette[2 * 3 + 2] = 12;
+    palette[3 * 3] = 30;                                              /* its frame */
+    palette[3 * 3 + 1] = 32;
+    palette[3 * 3 + 2] = 40;
+    for (y = 0; y < 200; y++) {
+        for (x = 0; x < 320; x++) {
+            u8 c = (u8)(16 + (y * 16) / 200);
+
+            if (x >= 64 && x < 256 && y >= 34 && y < 160) {
+                c = (x == 64 || x == 255 || y == 34 || y == 159) ? 3 : 2;
+            }
+            pixels[y * 320 + x] = c;
+        }
+    }
+}

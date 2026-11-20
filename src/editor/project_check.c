@@ -131,6 +131,19 @@ static int has_text(const struct check *c, int id)
     return 0;
 }
 
+/* The texts the in-game menu shows (escape.c, aitd.h TEXT_ID_*). */
+static void menu_texts(struct check *c)
+{
+    static const int ids[] = { 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 53 };
+    size_t i;
+
+    for (i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
+        if (!has_text(c, ids[i])) {
+            say(c, 0, "texts.txt", "has no text %d, which the in-game menu (Escape) shows", ids[i], 0);
+        }
+    }
+}
+
 static int in(const u8 *set, int n)
 {
     return n >= 0 && n < MAX_N && set[n];
@@ -456,6 +469,7 @@ int project_check(const char *dir, void (*report)(int error, const char *where, 
         say(&c, 1, "project.ini", "is missing", 0, 0);
     }
     inventory(&c);
+    menu_texts(&c);
     floors(&c, start_floor, start_room);
     objects(&c);
     scripts(&c);

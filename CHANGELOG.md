@@ -66,6 +66,9 @@ in the `VERSION` file, and `aitd --version` prints it.
   and the editor's Check tab list what a project's objects and scripts
   name and the project does not have, scripts that do not assemble, and
   rooms no camera shows or no link reaches.
+- A project's in-game menu (Escape) has a panel and its texts, and its
+  Quit ends the program. Deleting a camera in the editor renumbers the
+  pictures and masks of the cameras after it.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

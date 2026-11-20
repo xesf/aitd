@@ -74,6 +74,10 @@ void ed_floor_build_and_play(void);
 /* Makes the next Build and play start the game again (after a change the
  * game reads only when it starts, such as a track). */
 void ed_floor_restart_next(void);
+/* Deletes camera c of the floor, renumbers the cameras after it with
+ * their pictures and masks (backgrounds/NN_MM...), puts its own files in
+ * backgrounds/deleted, and saves the floor; 0 when it cannot. */
+int ed_floor_delete_camera(int c);
 void ed_floor_revert(void);
 /* The bitmap of mask k of camera c (64000 bytes, 1 where it covers),
  * read when first asked for; changed bitmaps are written by

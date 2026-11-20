@@ -60,4 +60,7 @@ void kit_wav(struct wbuf *out, const u8 *pcm, u32 n, u32 rate);
 void kit_sound_step(struct wbuf *out);
 void kit_music_tune(struct wbuf *out);
 
+/* The in-game menu's screen, 320 x 200, and its 6 bit palette. */
+void kit_menu_picture(u8 *pixels, u8 *palette);
+
 #endif /* AITD_KIT_H */
