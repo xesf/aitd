@@ -191,7 +191,7 @@ art: $(TARGET)
 	done
 	python3 platforms/art/make_art.py $(BUILD)/art
 
-# PlayStation Vita: platforms/vita/CMakeLists.txt, one VPK per game.
+# PlayStation Vita: platforms/vita/CMakeLists.txt, one VPK for every game.
 VITASDK ?= $(HOME)/vitasdk
 .PHONY: vita
 vita:

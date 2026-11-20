@@ -7,13 +7,16 @@
  *   sound   one mono BGM port at 44.1 kHz, fed by an audio thread
  *   music   MIDI from a soundfont in the game folder (midi_tsf.c)
  *
- * Each game is its own package (VITA_GAME_DIR) and reads its data from
- * ux0:data/aitd/<VITA_GAME_DIR>.
+ * One package holds every game. At start it looks for game data in the
+ * folders of ux0:data/aitd and, with more than one game there, asks which to
+ * play; the engine itself tells the games apart by their files (game.c).
  */
 
 #include <psp2/audioout.h>
 #include <psp2/ctrl.h>
 #include <psp2/display.h>
+#include <psp2/io/dirent.h>
+#include <psp2/io/stat.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/kernel/threadmgr.h>
@@ -23,13 +26,16 @@
 #include <string.h>
 
 #include "aitd.h"
+#include "game.h"
 #include "platform.h"
 #include "platforms/backend.h"
 #include "platforms/pad.h"
 
-#ifndef VITA_GAME_DIR
-#define VITA_GAME_DIR "INDARK"
-#endif
+#define DATA_ROOT "ux0:data/aitd"
+#define MAX_GAMES 16
+
+/* The editor's 8 x 8 font (ed_font8.c), characters 32..126. */
+extern const u8 g_ed_font8[95][8];
 
 /* Up to 512 MB of the heap; the engine and a disc image's index fit
  * easily. */
@@ -101,6 +107,22 @@ static void show(void *fb)
     sceDisplaySetFrameBuf(&frame, SCE_DISPLAY_SETBUF_NEXTFRAME);
 }
 
+/* The two framebuffers; made once, by the game chooser or the video. */
+static int ensure_fb(void)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        if (s_fb[i] == NULL) {
+            s_fb[i] = alloc_cdram(&s_fb_block[i]);
+            if (s_fb[i] == NULL) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 int platform_video_init(const char *title, int width, int height)
 {
     int i;
@@ -110,11 +132,11 @@ int platform_video_init(const char *title, int width, int height)
     s_height = height;
     s_frame = calloc((size_t)width * height, 1);
     scePowerSetArmClockFrequency(444);
+    if (!ensure_fb()) {
+        return 0;
+    }
     for (i = 0; i < 2; i++) {
-        s_fb[i] = alloc_cdram(&s_fb_block[i]);
-        if (s_fb[i] == NULL) {
-            return 0;
-        }
+        memset(s_fb[i], 0, FB_SIZE);    /* the game chooser may have drawn */
     }
     for (i = 0; i < 256; i++) {
         s_palette[i] = 0xff000000u | (u32)i << 16 | (u32)i << 8 | (u32)i;
@@ -314,9 +336,257 @@ int backend_cd_file_playing(void)
 
 /* ---- files and dialogs --------------------------------------------------- */
 
+/* ---- game chooser -------------------------------------------------------- */
+
+struct found_game {
+    int id;                 /* enum game_id, to order the list */
+    char dir[64];           /* the folder under DATA_ROOT */
+    char label[96];
+};
+
+static char s_game_dir[64];
+static int s_picked;
+
+static int path_exists(const char *path)
+{
+    SceIoStat st;
+
+    return sceIoGetstat(path, &st) >= 0;
+}
+
+static int found_before(const struct found_game *a, const struct found_game *b)
+{
+    return a->id != b->id ? a->id < b->id : strcmp(a->dir, b->dir) < 0;
+}
+
+/* Every folder of DATA_ROOT that holds a game's marker file, in game order. */
+static int scan_games(struct found_game *list, int max)
+{
+    SceUID dir = sceIoDopen(DATA_ROOT);
+    SceIoDirent entry;
+    int n = 0;
+
+    if (dir < 0) {
+        return 0;
+    }
+    memset(&entry, 0, sizeof(entry));
+    while (n < max && sceIoDread(dir, &entry) > 0) {
+        int id;
+
+        if (SCE_S_ISDIR(entry.d_stat.st_mode) && strlen(entry.d_name) < sizeof(list[0].dir)) {
+            for (id = GAME_AITD1; id <= GAME_TIMEGATE; id++) {
+                const struct game_profile *p = game_profile_by_id((enum game_id)id);
+                char path[192];
+                struct found_game *g = &list[n];
+                int j;
+
+                snprintf(path, sizeof(path), DATA_ROOT "/%s/%s", entry.d_name, p->marker_file);
+                if (!path_exists(path)) {
+                    continue;
+                }
+                g->id = id;
+                snprintf(g->dir, sizeof(g->dir), "%s", entry.d_name);
+                snprintf(g->label, sizeof(g->label), "%s", p->name);
+                if (id == GAME_TIMEGATE) {
+                    snprintf(path, sizeof(path), DATA_ROOT "/%s/640", entry.d_name);
+                    snprintf(g->label, sizeof(g->label), "%s (%s)", p->name,
+                             path_exists(path) ? "Windows" : "DOS");
+                }
+                for (j = n; j > 0 && found_before(&list[j], &list[j - 1]); j--) {
+                    struct found_game t = list[j];
+
+                    list[j] = list[j - 1];
+                    list[j - 1] = t;
+                }
+                n++;
+                break;
+            }
+        }
+        memset(&entry, 0, sizeof(entry));
+    }
+    sceIoDclose(dir);
+    return n;
+}
+
+#define COL(r, g, b) (0xff000000u | (u32)(b) << 16 | (u32)(g) << 8 | (u32)(r))
+
+static void fill(int x, int y, int w, int h, u32 colour)
+{
+    u32 *fb = s_fb[0];
+    int i, j;
+
+    for (j = y; j < y + h && j < SCREEN_H; j++) {
+        for (i = x; i < x + w && i < SCREEN_W; i++) {
+            fb[j * SCREEN_W + i] = colour;
+        }
+    }
+}
+
+static void text(int x, int y, int scale, u32 colour, const char *s)
+{
+    u32 *fb = s_fb[0];
+
+    for (; *s != '\0'; s++, x += 8 * scale) {
+        int c = (unsigned char)*s;
+        int row, col, sy, sx;
+
+        if (c < 32 || c > 126) {
+            continue;
+        }
+        for (row = 0; row < 8; row++) {
+            for (col = 0; col < 8; col++) {
+                if (!(g_ed_font8[c - 32][row] >> col & 1)) {
+                    continue;
+                }
+                for (sy = 0; sy < scale; sy++) {
+                    for (sx = 0; sx < scale; sx++) {
+                        int px = x + col * scale + sx, py = y + row * scale + sy;
+
+                        if (px >= 0 && px < SCREEN_W && py >= 0 && py < SCREEN_H) {
+                            fb[py * SCREEN_W + px] = colour;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void draw_menu(const struct found_game *list, int n, int sel)
+{
+    char line[160];
+    int i;
+
+    fill(0, 0, SCREEN_W, SCREEN_H, COL(8, 8, 12));
+    text(60, 50, 4, COL(236, 226, 200), "Choose a game");
+    for (i = 0; i < n; i++) {
+        int y = 150 + i * 44;
+
+        if (i == sel) {
+            fill(50, y - 8, SCREEN_W - 100, 40, COL(60, 52, 30));
+        }
+        text(70, y, 3, i == sel ? COL(255, 240, 160) : COL(170, 165, 150), list[i].label);
+    }
+    snprintf(line, sizeof(line), DATA_ROOT "/%s", list[sel].dir);
+    text(60, SCREEN_H - 90, 2, COL(120, 120, 120), line);
+    text(60, SCREEN_H - 50, 2, COL(150, 150, 150), "Up/Down choose    X play    O quit");
+    show(s_fb[0]);
+}
+
+/* Waits for X or O; returns 1 for X. */
+static int wait_button(void)
+{
+    unsigned held = ~0u;
+
+    for (;;) {
+        SceCtrlData pad;
+        unsigned press;
+
+        memset(&pad, 0, sizeof(pad));
+        sceCtrlPeekBufferPositive(0, &pad, 1);
+        press = pad.buttons & ~held;
+        held = pad.buttons;
+        if (press & (SCE_CTRL_CROSS | SCE_CTRL_START)) {
+            return 1;
+        }
+        if (press & SCE_CTRL_CIRCLE) {
+            return 0;
+        }
+        sceDisplayWaitVblankStart();
+    }
+}
+
+/* Returns the chosen entry, or -1 to quit. */
+static int choose_game(const struct found_game *list, int n, int sel)
+{
+    unsigned held = ~0u;
+    int dirty = 1;
+
+    for (;;) {
+        SceCtrlData pad;
+        unsigned press;
+
+        memset(&pad, 0, sizeof(pad));
+        sceCtrlPeekBufferPositive(0, &pad, 1);
+        press = pad.buttons & ~held;
+        held = pad.buttons;
+        if (press & SCE_CTRL_UP) {
+            sel = (sel + n - 1) % n;
+            dirty = 1;
+        }
+        if (press & SCE_CTRL_DOWN) {
+            sel = (sel + 1) % n;
+            dirty = 1;
+        }
+        if (press & (SCE_CTRL_CROSS | SCE_CTRL_START)) {
+            return sel;
+        }
+        if (press & SCE_CTRL_CIRCLE) {
+            return -1;
+        }
+        if (dirty) {
+            draw_menu(list, n, sel);
+            dirty = 0;
+        }
+        sceDisplayWaitVblankStart();
+    }
+}
+
+/* Runs once, the first time the engine asks for the data folder. */
+static void pick_game(void)
+{
+    struct found_game list[MAX_GAMES];
+    char last[64] = "";
+    int n, sel = 0, i;
+    FILE *f;
+
+    if (s_picked) {
+        return;
+    }
+    s_picked = 1;
+    n = scan_games(list, MAX_GAMES);
+    if (n == 0) {
+        if (ensure_fb()) {
+            fill(0, 0, SCREEN_W, SCREEN_H, COL(8, 8, 12));
+            text(60, 50, 4, COL(236, 226, 200), "No game found");
+            text(60, 150, 2, COL(170, 165, 150), "Copy the files of a game into a folder of " DATA_ROOT);
+            text(60, 190, 2, COL(170, 165, 150), "for example INDARK, JACK, INDARK2, INDARK3,");
+            text(60, 230, 2, COL(170, 165, 150), "TIMEGATE or KNIGHTS, then start again.");
+            text(60, SCREEN_H - 50, 2, COL(150, 150, 150), "X or O quit");
+            show(s_fb[0]);
+            wait_button();
+        }
+        sceKernelExitProcess(0);
+    }
+    if ((f = fopen(DATA_ROOT "/last.txt", "r")) != NULL) {
+        if (fgets(last, sizeof(last), f) == NULL) {
+            last[0] = '\0';
+        }
+        fclose(f);
+        last[strcspn(last, "\r\n")] = '\0';
+    }
+    for (i = 0; i < n; i++) {
+        if (strcmp(list[i].dir, last) == 0) {
+            sel = i;
+        }
+    }
+    if (n > 1) {
+        sel = ensure_fb() ? choose_game(list, n, sel) : sel;
+        if (sel < 0) {
+            sceKernelExitProcess(0);
+        }
+    }
+    snprintf(s_game_dir, sizeof(s_game_dir), "%s", list[sel].dir);
+    if (strcmp(last, s_game_dir) != 0 && (f = fopen(DATA_ROOT "/last.txt", "w")) != NULL) {
+        fprintf(f, "%s\n", s_game_dir);
+        fclose(f);
+    }
+}
+
 void backend_default_data_dir(char *out, size_t out_size)
 {
-    snprintf(out, out_size, "ux0:data/aitd/%s", VITA_GAME_DIR);
+    pick_game();
+    snprintf(out, out_size, DATA_ROOT "/%s", s_game_dir);
 }
 
 int platform_is_already_running(const char *title)
@@ -330,7 +600,7 @@ void platform_error_box(const char *caption, const char *message)
     char path[256];
     FILE *f;
 
-    snprintf(path, sizeof(path), "ux0:data/aitd/%s/error.txt", VITA_GAME_DIR);
+    snprintf(path, sizeof(path), DATA_ROOT "/%s/error.txt", s_game_dir);
     if ((f = fopen(path, "w")) != NULL) {
         fprintf(f, "%s: %s\n", caption, message);
         fclose(f);

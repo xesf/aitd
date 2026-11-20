@@ -7,6 +7,13 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+### Changed
+- The Vita build is one package, `aitd.vpk`, for every game. It lists the
+  games it finds in the folders of `ux0:data/aitd` and plays the one you
+  choose. The six per-game packages and their title IDs AITD00002 to
+  AITD00006 are gone; delete those bubbles and keep each game's data folder.
+  The LiveArea art is the Alone in the Dark art in `platforms/vita/sce_sys`.
+
 ## [0.4.1] - 2026-11-03
 
 ### Changed
