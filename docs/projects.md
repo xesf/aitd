@@ -1,0 +1,128 @@
+# Making a game
+
+The engine can run a game that is not one of the original six. A game of
+your own is a project: a folder of text files that describe its rooms,
+objects and scripts. The engine does not read the project directly. A
+pack step builds the files the engine reads into the project's `build`
+folder.
+
+A new project starts from the starter kit: one room with four walls and a
+crate, one camera, and a figure that you walk with the arrow keys. All of
+it is made by the engine itself. Nothing in it comes from the original
+games.
+
+## Make, build and play a project
+
+```sh
+make project PROJECT=mygame     # a new project in ./mygame
+make play PROJECT=mygame        # build it into mygame/build and play it
+```
+
+`make pack PROJECT=mygame` builds without playing. The same steps without
+make:
+
+```sh
+AITD_PROJECT=mygame ./aitd --stage=new
+AITD_PROJECT=mygame ./aitd --stage=pack
+AITD_DATA_DIR=mygame/build ./aitd
+```
+
+The engine knows that a data folder holds a project when it finds
+`PROJECT.INI` there. It runs the project as Alone in the Dark 3 runs, with
+the project's name, and it goes straight into the start room. There is no
+intro, menu or music yet.
+
+Change a file, then run `make play` again to see the change.
+
+## The project's files
+
+| File | What it holds |
+|---|---|
+| `project.ini` | `name=`, and the room a new game starts in: `start_floor=`, `start_room=` |
+| `floorNN.txt` | the rooms and cameras of floor `NN` |
+| `objects.txt` | the objects: the player, and later everything else |
+| `texts.txt` | the game's texts, one `@<id>:<text>` line each |
+| `life/NNN.life` | life script `NNN`, as text |
+| `bodies/NNN.body` | body `NNN` (3D model), in the engine's format |
+| `anims/NNN.anim` | animation `NNN`, in the engine's format |
+
+A semicolon starts a comment in every text file.
+
+### Floors
+
+```
+room 0 0 0 0
+hard -3200 -3000 -2400 0 -3200 3200 0 3
+camera 0 76 896 0 260 260 260 1280 286 239
+view 0
+```
+
+- `room <n> <x> <y> <z>` starts room `n`. Its position is in tenths of a
+  unit, as in the room record.
+- `hard <x1> <x2> <y1> <y2> <z1> <z2> <parameter> <type>` is a collision
+  box of the last room, in the room's own units. `y` points down and the
+  floor is at 0. Type 3 blocks every actor (`docs/formats.md`, "Room
+  record").
+- `zone ...` takes the same values and is a scene zone: type 0 links to
+  the room in `parameter`.
+- `camera <n> <alpha> <beta> <gamma> <x> <y> <z> <z offset> <focal x>
+  <focal y>` is camera `n`, with the values of the camera record. Angles
+  are 1024ths of a turn, and the position is in tenths.
+- `view <room>` says that the last camera shows that room. A room's list
+  of cameras comes from these lines.
+
+The pack step draws each camera's background from the collision boxes,
+flat shaded and seen through that camera. A box lower than 1200 units is
+drawn as a crate. A crate gets a mask, so that it hides an actor who
+stands behind it. The camera's zone covers the room, so the camera shows
+the player everywhere in it.
+
+### Objects
+
+```
+object 1 body=0 flags=0x41 zv_type=2 floor=0 room=0 x=0 y=0 z=0 beta=0 life=0 life_mode=1 anim=0 anim_type=1 track_mode=1
+```
+
+The fields are those of `OBJETS.ITD` (`docs/formats.md`, "Objects and
+variables"): `actor`, `body`, `flags`, `zv_type`, `found_body`,
+`found_name`, `found_flags`, `found_life`, `x`, `y`, `z`, `alpha`,
+`beta`, `gamma`, `floor`, `room`, `life_mode`, `life`, `zone_life`,
+`anim`, `frame`, `anim_type`, `next_anim`, `track_mode`, `track_number`,
+`track_position` and `mark`. A field that a line does not give is -1, or
+0 for the flags, the position, the angles and the modes. Object 1 is the
+player.
+
+### Life scripts
+
+A life script is one instruction a line, in the names of
+`docs/scripting.md`. The kit's player script:
+
+```
+DO_MOVE
+ANIM_MOVE 0 1 1 0 2 0 0
+END
+```
+
+`ANIM_MOVE` takes the animations to stand, walk, run, stop, step back,
+turn right and turn left. Jumps go to labels such as `@20:`. To see how
+the original games write a script, list one of theirs:
+
+```sh
+AITD_DATA_DIR=data/INDARK3 AITD_LIFE=647 ./aitd --stage=life-text
+```
+
+The text form is in `src/editor/life_text.c`. A script that does not
+assemble stops the pack step with its file, line and reason.
+
+## What is not there yet
+
+- Pictures of your own for the backgrounds. Every background is drawn
+  from the boxes.
+- Bodies and animations other than the kit's, except by writing the
+  engine's format by hand.
+- The interface's art: the in-game menu (Escape) and the inventory show an
+  empty screen.
+- Music, sound, a title menu, and tracks (`LISTTRAK.PAK` has one empty
+  entry).
+
+The editor's later milestones add these (`docs/editor-plan.md`).

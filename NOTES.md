@@ -205,6 +205,8 @@ all of them unattended. `./aitd --stage=game` enters the world directly (`AITD_F
 | `AITD_EDIT_DIR=path` | the folder the editor saves into and the engine reads first (default: `edits` in the data folder) |
 | `--stage=roundtrip` | every writer over every file of the title it covers; part of `make check` |
 | `--stage=life-text` + `AITD_LIFE=n` | script n of `LISTLIFE.PAK` as text |
+| `--stage=new` / `--stage=pack` + `AITD_PROJECT=dir` | a new game from the starter kit, or its data built into `dir/build` (`docs/projects.md`) |
+| `AITD_TRACE_FILES=1` | every data file name the engine looks up |
 | `AITD_DUMP_EVERY=n` + `AITD_DUMP_FRAME=prefix` | PPM of the presented screen every n polls |
 | `AITD_TRACE=1` | per-frame player state on stderr |
 | `AITD_TELEPORT=f,room,x,y,z[,beta]` | put the player there at frame f |

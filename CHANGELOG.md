@@ -26,6 +26,10 @@ in the `VERSION` file, and `aitd --version` prints it.
 - The editor's text viewer changes a text and saves it into an `edits`
   folder in the data folder (or `AITD_EDIT_DIR`). The game reads files
   from that folder before its own.
+- Games of your own: `make project PROJECT=mygame` makes a game from a
+  starter kit, a room with a figure you walk around, made by the engine
+  itself; `make play PROJECT=mygame` builds and plays it. The rooms,
+  objects, texts and scripts are text files. See `docs/projects.md`.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

@@ -174,6 +174,11 @@ struct game_profile {
  * 640 x 400 game screen). */
 const struct game_profile *game_detect(void);
 
+/* Whether the data folder holds a game made with the engine (PROJECT.INI,
+ * editor/project.c): it runs as Alone in the Dark 3 with the project's
+ * name and start, no intro, menu or music. */
+int game_is_project(void);
+
 /* The profile in force. NULL before game_detect has run. */
 const struct game_profile *game_current(void);
 

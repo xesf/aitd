@@ -265,6 +265,17 @@ run: run-$(GAME)
 $(addprefix run-,$(GAMES)): run-%: $(TARGET)
 	AITD_DATA_DIR=$(CURDIR)/data/$(DIR_$*) AITD_RES=$(RES) ./$(TARGET) $(ARGS)
 
+# A game made with the engine (docs/projects.md): a new one from the
+# starter kit, its data built into PROJECT/build, and played.
+PROJECT ?= mygame
+.PHONY: project pack play
+project: $(TARGET)
+	AITD_PROJECT=$(abspath $(PROJECT)) ./$(TARGET) --stage=new
+pack: $(TARGET)
+	AITD_PROJECT=$(abspath $(PROJECT)) ./$(TARGET) --stage=pack
+play: pack
+	AITD_DATA_DIR=$(abspath $(PROJECT))/build ./$(TARGET) $(ARGS)
+
 check: $(TARGET)
 	@for g in $(GAMES); do \
 	    case $$g in aitd1) d=INDARK;; jack) d=JACK;; aitd2) d=INDARK2;; \
@@ -281,6 +292,15 @@ check: $(TARGET)
 	    if [ $$? -eq 0 ]; then s="ok"; else s="FAILED"; fi; \
 	    printf "%-9s writers %s  (build/roundtrip-%s.log)\n" $$g "$$s" $$g; \
 	done
+	@rm -rf $(BUILD)/check-project; \
+	(AITD_PROJECT=$(CURDIR)/$(BUILD)/check-project ./$(TARGET) --stage=new \
+	 && AITD_PROJECT=$(CURDIR)/$(BUILD)/check-project ./$(TARGET) --stage=pack \
+	 && AITD_DATA_DIR=$(CURDIR)/$(BUILD)/check-project/build AITD_NO_SOUND=1 \
+	    AITD_INPUT="20-200:u" AITD_FRAMES=$(FRAMES) AITD_TIMEOUT=$(TIMEOUT) \
+	    ./$(TARGET) --stage=game) > $(BUILD)/check-project.log 2>&1; \
+	if [ $$? -eq 0 ] && ! grep -q "AITD_TIMEOUT reached" $(BUILD)/check-project.log; \
+	then s="ok"; else s="FAILED"; fi; \
+	printf "%-9s %s  (build/check-project.log)\n" project "$$s"
 
 clean:
 	rm -rf $(BUILD) $(DIST) $(TARGET) pak_dump music_render cd_dump

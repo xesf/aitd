@@ -101,19 +101,29 @@ was read.
 
 ## Phase 3: projects
 
-- A `GAME_CUSTOM` profile, based on the AITD3 profile. `game_detect`
-  selects it when the data folder has a `project.ini`. Settings that are
-  fixed per title today move into that file: start floor and room, intro,
-  menu style, inventory style, message style, life script dialect.
-- A project folder holds source assets: PNG pictures, life scripts as
-  text, a text table, WAV samples, meshes. A command line tool
-  (`tools/aitdpack`) and the editor build the PAKs from them.
-- A new-game command makes a project with one floor, one room, one
-  camera, a player object and a start script.
-- A starter kit of original assets, because a new game cannot ship data
-  from the original games: a font (the editor's 8 x 8 font to begin
-  with), interface frame sprites, a simple player body with idle and walk
-  animations, a few sounds.
+Done (M4). `docs/projects.md` explains how to use it.
+
+- A data folder with `PROJECT.INI` holds a project. The engine runs it as
+  the DOS release of Alone in the Dark 3, the variant `make check` covers
+  (ETAGE blobs, 1 bit font, 6 bit palettes), with the project's name and
+  start room, and no intro, menu or music.
+- A project is text: `project.ini`, `floorNN.txt`, `objects.txt`,
+  `texts.txt` and life scripts in their text form. Bodies and animations
+  are the engine's binary files for now.
+- `--stage=new` makes a project from the starter kit, and `--stage=pack`
+  builds it (`make project`, `make pack`, `make play`). These are engine
+  stages, not a separate tool, because the pack step draws backgrounds
+  with the engine's own renderer.
+- The starter kit (`src/editor/kit.c`) makes, from nothing: a font from
+  the editor's 8 x 8 font, a palette, a figure of seven boxes on seven
+  bones with standing and walking animations, the camera angles that
+  look at the room, and backgrounds drawn from the collision boxes, with
+  masks for the boxes that can hide an actor.
+- `make check` makes, packs and walks a new project.
+
+The editor has no new-game command yet; the tree, dialog and file
+picker it needs wait for the play-test loop of Phase 5, where the editor
+works on a project.
 
 ## Phase 4: authoring panels
 
@@ -154,5 +164,5 @@ In this order:
 | M1 (done) | 640 x 480 mode, mouse, widgets; the five viewers in the new layout |
 | M2 (done) | Inspector and map panel on the running game |
 | M3 (done) | Writers that pass the round-trip test |
-| M4 | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |
+| M4 (done) | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |
 | M5 and later | The authoring panels, in the Phase 4 order |

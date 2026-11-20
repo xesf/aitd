@@ -202,6 +202,9 @@ static void init_cdaudio(void)
         g_opt_sound_enabled = 0;
     }
 
+    if (game_is_project()) {
+        g_opt_cdaudio_enabled = 0;  /* a project has no CD */
+    }
     if (!g_opt_cdaudio_enabled) {  /* 0x407319 */
         return;
     }

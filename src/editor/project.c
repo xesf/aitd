@@ -1,0 +1,895 @@
+/*
+ * project.c - a game made with the engine: its source files, a new one
+ * made from the starter kit, and the pack step that builds the data the
+ * engine reads.
+ *
+ * A project is a folder of text files and a few binary ones:
+ *
+ *   project.ini     name=, start_floor=, start_room=
+ *   floorNN.txt     the rooms and cameras of floor NN:
+ *                     room <n> <x> <y> <z>        position in tenths
+ *                     hard <x1 x2 y1 y2 z1 z2> <parameter> <type>
+ *                     zone <x1 x2 y1 y2 z1 z2> <parameter> <type>
+ *                     camera <n> <alpha beta gamma> <x y z> <z offset>
+ *                            <focal x> <focal y>  as in the camera record
+ *                     view <room>                 the last camera shows it
+ *                   boxes and zones belong to the last room
+ *   objects.txt     object <n> field=value ...     (OBJETS.ITD's fields)
+ *   texts.txt       @<id>:<text> lines
+ *   life/NNN.life   life script NNN as text (life_text.c)
+ *   bodies/NNN.body, anims/NNN.anim  bodies and animations as the engine
+ *                   reads them (the kit makes the first ones)
+ *
+ * project_pack writes the engine's files into the project's build folder,
+ * with PROJECT.INI, which tells the engine the folder holds a project
+ * (game.c). Backgrounds are drawn from the rooms' boxes (kit.c) until a
+ * project has pictures of its own; masks are empty.
+ */
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "aitd.h"
+#include "platform.h"
+#include "world.h"
+#include "editor/kit.h"
+#include "editor/project.h"
+#include "editor/writer.h"
+
+enum { MAX_ROOMS = 64, MAX_CAMERAS = 64, MAX_BOXES = 256, MAX_ENTRIES = 1024, MAX_MASKS = 16 };
+
+/* The masks of a camera: per view, the boxes that hide what stands behind
+ * them, each a mask and the zone (tenths) where an actor is behind it. */
+struct masks {
+    int count[MAX_ROOMS];
+    struct wbuf mask[MAX_ROOMS][MAX_MASKS];
+    s16 zone[MAX_ROOMS][MAX_MASKS][4];
+};
+
+static char s_error[1400];
+
+const char *project_error(void)
+{
+    return s_error;
+}
+
+static void error(const char *what, const char *name)
+{
+    snprintf(s_error, sizeof(s_error), "%s: %s", name, what);
+}
+
+static void path_of(char *out, size_t size, const char *dir, const char *name)
+{
+    snprintf(out, size, "%s/%s", dir, name);
+}
+
+static int write_file(const char *dir, const char *name, const void *data, size_t size)
+{
+    char path[1100];
+    FILE *f;
+    int ok;
+
+    path_of(path, sizeof(path), dir, name);
+    f = fopen(path, "wb");
+    if (f == NULL) {
+        error("cannot be written", path);
+        return 0;
+    }
+    ok = fwrite(data, 1, size, f) == size;
+    ok = fclose(f) == 0 && ok;
+    if (!ok) {
+        error("cannot be written", path);
+    }
+    return ok;
+}
+
+static int write_text(const char *dir, const char *name, const char *text)
+{
+    return write_file(dir, name, text, strlen(text));
+}
+
+static int write_buffer(const char *dir, const char *name, struct wbuf *b)
+{
+    int ok = !b->failed && write_file(dir, name, b->data, b->size);
+
+    wb_free(b);
+    return ok;
+}
+
+/* A whole file, NUL terminated; NULL when it is not there. */
+static u8 *read_file(const char *dir, const char *name, u32 *size)
+{
+    char path[1100];
+    FILE *f;
+    long n;
+    u8 *data;
+
+    path_of(path, sizeof(path), dir, name);
+    if ((f = fopen(path, "rb")) == NULL) {
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    data = malloc((size_t)n + 1);
+    if (data != NULL && fread(data, 1, (size_t)n, f) != (size_t)n) {
+        free(data);
+        data = NULL;
+    }
+    fclose(f);
+    if (data != NULL) {
+        data[n] = 0;
+        *size = (u32)n;
+    }
+    return data;
+}
+
+/* ---- a new project ------------------------------------------------------- */
+
+static const char s_player_life[] =
+    "; The player: the arrow keys walk, turn and step back (ANIM_MOVE takes\n"
+    "; the animations to stand, walk, run, stop, step back, turn right and\n"
+    "; turn left).\n"
+    "DO_MOVE\n"
+    "ANIM_MOVE 0 1 1 0 2 0 0\n"
+    "END\n";
+
+int project_new(const char *dir)
+{
+    char sub[1100], text[2048];
+    struct wbuf b;
+    s16 alpha = 0, beta = 0;
+    /* the camera in a corner, high up, looking at the middle of the room */
+    s16 eye[3] = { 2600, -2600, -2600 };
+
+    s_error[0] = '\0';
+    platform_make_dir(dir);
+    if (!platform_is_directory(dir)) {
+        error("cannot be made", dir);
+        return 0;
+    }
+    path_of(sub, sizeof(sub), dir, "life");
+    platform_make_dir(sub);
+    path_of(sub, sizeof(sub), dir, "bodies");
+    platform_make_dir(sub);
+    path_of(sub, sizeof(sub), dir, "anims");
+    platform_make_dir(sub);
+
+    if (!write_text(dir, "project.ini",
+                    "; A game made with the engine (docs/editor-plan.md)\n"
+                    "name=New Game\n"
+                    "start_floor=0\n"
+                    "start_room=0\n")) {
+        return 0;
+    }
+    kit_aim(eye[0], eye[1], eye[2], 0, -800, 0, &alpha, &beta);
+    snprintf(text, sizeof(text),
+             "; Floor 0. Units: a room's boxes in its own coordinates, y down,\n"
+             "; the floor at 0. Positions of rooms and cameras in tenths.\n"
+             "room 0 0 0 0\n"
+             "; the walls\n"
+             "hard -3200 -3000 -2400 0 -3200 3200 0 3\n"
+             "hard 3000 3200 -2400 0 -3200 3200 0 3\n"
+             "hard -3200 3200 -2400 0 -3200 -3000 0 3\n"
+             "hard -3200 3200 -2400 0 3000 3200 0 3\n"
+             "; a crate\n"
+             "hard 800 1600 -800 0 600 1400 0 3\n"
+             "; camera <n> <alpha beta gamma> <x y z> <z offset> <focal x y>\n"
+             "camera 0 %d %d 0 %d %d %d 1280 286 239\n"
+             "view 0\n",
+             alpha, beta, eye[0] / 10, -eye[1] / 10, -eye[2] / 10);
+    if (!write_text(dir, "floor00.txt", text)) {
+        return 0;
+    }
+    if (!write_text(dir, "objects.txt",
+                    "; object <n> field=value ...; fields not given are -1 or 0.\n"
+                    "; Object 1 is the player.\n"
+                    "object 1 body=0 flags=0x41 zv_type=2 floor=0 room=0 x=0 y=0 z=0 beta=0 "
+                    "life=0 life_mode=1 anim=0 anim_type=1 track_mode=1\n")) {
+        return 0;
+    }
+    if (!write_text(dir, "texts.txt", "@1:New Game\r\n")
+        || !write_text(dir, "life/000.life", s_player_life)) {
+        return 0;
+    }
+    wb_init(&b);
+    kit_body(&b);
+    if (!write_buffer(dir, "bodies/000.body", &b)) {
+        return 0;
+    }
+    wb_init(&b);
+    kit_anim_stand(&b);
+    if (!write_buffer(dir, "anims/000.anim", &b)) {
+        return 0;
+    }
+    wb_init(&b);
+    kit_anim_walk(&b, 600);
+    if (!write_buffer(dir, "anims/001.anim", &b)) {
+        return 0;
+    }
+    wb_init(&b);
+    kit_anim_walk(&b, -400);
+    return write_buffer(dir, "anims/002.anim", &b);
+}
+
+/* ---- reading the sources ------------------------------------------------- */
+
+/* The next line's words, comments dropped; 0 at the end. */
+static int next_line(const char **p, char words[][64], int max, int *count)
+{
+    const char *s = *p;
+
+    *count = 0;
+    while (*s != '\0') {
+        const char *end = s;
+
+        while (*end != '\0' && *end != '\n') {
+            end++;
+        }
+        while (s < end && *s != ';') {
+            int n = 0;
+
+            while (s < end && isspace((unsigned char)*s)) {
+                s++;
+            }
+            if (s >= end || *s == ';') {
+                break;
+            }
+            while (s < end && !isspace((unsigned char)*s) && *s != ';') {
+                if (n < 63 && *count < max) {
+                    words[*count][n++] = *s;
+                }
+                s++;
+            }
+            if (*count < max) {
+                words[(*count)++][n] = '\0';
+            }
+        }
+        s = *end == '\n' ? end + 1 : end;
+        if (*count > 0) {
+            *p = s;
+            return 1;
+        }
+    }
+    *p = s;
+    return 0;
+}
+
+static int ini_int(const char *text, const char *key, int fallback)
+{
+    size_t n = strlen(key);
+    const char *p = text;
+
+    while ((p = strstr(p, key)) != NULL) {
+        if ((p == text || p[-1] == '\n') && p[n] == '=') {
+            return atoi(p + n + 1);
+        }
+        p += n;
+    }
+    return fallback;
+}
+
+struct floor_src {
+    struct wr_room rooms[MAX_ROOMS];
+    struct wr_box boxes[MAX_ROOMS][MAX_BOXES], zones[MAX_ROOMS][MAX_BOXES];
+    int room_count;
+    struct {
+        s16 head[9];
+        int views[MAX_ROOMS], view_count;
+    } cameras[MAX_CAMERAS];
+    int camera_count;
+};
+
+static int parse_floor(const char *text, struct floor_src *f, const char *name)
+{
+    char w[16][64];
+    int n, k, room = -1, cam = -1;
+    const char *p = text;
+
+    memset(f, 0, sizeof(*f));
+    while (next_line(&p, w, 16, &n)) {
+        if (strcmp(w[0], "room") == 0 && n == 5) {
+            room = atoi(w[1]);
+            if (room < 0 || room >= MAX_ROOMS) {
+                error("a room number is out of range", name);
+                return 0;
+            }
+            f->rooms[room].x = (s16)atoi(w[2]);
+            f->rooms[room].y = (s16)atoi(w[3]);
+            f->rooms[room].z = (s16)atoi(w[4]);
+            f->rooms[room].hardcol = f->boxes[room];
+            f->rooms[room].zones = f->zones[room];
+            f->room_count = room + 1 > f->room_count ? room + 1 : f->room_count;
+        } else if ((strcmp(w[0], "hard") == 0 || strcmp(w[0], "zone") == 0) && n == 9 && room >= 0) {
+            struct wr_room *r = &f->rooms[room];
+            int hard = w[0][0] == 'h';
+            struct wr_box *b;
+
+            if ((hard ? r->hardcol_count : r->zone_count) >= MAX_BOXES) {
+                error("too many boxes in a room", name);
+                return 0;
+            }
+            b = hard ? &f->boxes[room][r->hardcol_count++] : &f->zones[room][r->zone_count++];
+            for (k = 0; k < 6; k++) {
+                b->zv[k] = (s16)atoi(w[1 + k]);
+            }
+            b->param = (s16)atoi(w[7]);
+            b->type = (s16)atoi(w[8]);
+        } else if (strcmp(w[0], "camera") == 0 && n == 11) {
+            cam = atoi(w[1]);
+            if (cam < 0 || cam >= MAX_CAMERAS) {
+                error("a camera number is out of range", name);
+                return 0;
+            }
+            for (k = 0; k < 9; k++) {
+                f->cameras[cam].head[k] = (s16)atoi(w[2 + k]);
+            }
+            f->camera_count = cam + 1 > f->camera_count ? cam + 1 : f->camera_count;
+        } else if (strcmp(w[0], "view") == 0 && n == 2 && cam >= 0
+                   && f->cameras[cam].view_count < MAX_ROOMS) {
+            f->cameras[cam].views[f->cameras[cam].view_count++] = atoi(w[1]);
+        } else {
+            snprintf(s_error, sizeof(s_error), "%s: a line is not understood: %s", name, w[0]);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* The bounds of a room's collision boxes, x1 x2 z1 z2. */
+static void room_bounds(const struct wr_room *r, s16 *out)
+{
+    int i;
+
+    out[0] = out[2] = 32767;
+    out[1] = out[3] = -32767;
+    for (i = 0; i < r->hardcol_count; i++) {
+        const s16 *z = r->hardcol[i].zv;
+
+        out[0] = z[0] < out[0] ? z[0] : out[0];
+        out[1] = z[1] > out[1] ? z[1] : out[1];
+        out[2] = z[4] < out[2] ? z[4] : out[2];
+        out[3] = z[5] > out[3] ? z[5] : out[3];
+    }
+    if (r->hardcol_count == 0) {
+        out[0] = out[2] = -2000;
+        out[1] = out[3] = 2000;
+    }
+}
+
+/* A view's four lists (formats.md, "Camera record"): the mask zones, the
+ * camera zone over the room's bounds (tenths), no background animations,
+ * and a view rectangle over everything. */
+static void camera_record(struct wbuf *out, const struct floor_src *f, int c,
+                          const struct masks *m)
+{
+    static struct wr_camera cam;
+    static u8 lists[MAX_ROOMS * 4][2 + MAX_MASKS * 10 + 64];
+    int v, view_size = 16;
+
+    memset(&cam, 0, sizeof(cam));
+    memcpy(cam.head, f->cameras[c].head, sizeof(cam.head));
+    cam.view_count = f->cameras[c].view_count;
+    for (v = 0; v < cam.view_count; v++) {
+        int room = f->cameras[c].views[v], k;
+        s16 b[4];
+        struct wbuf l;
+
+        room_bounds(&f->rooms[room], b);
+        cam.views[v].room = (s16)room;
+        for (k = 0; k < 4; k++) {
+            int at = v * 4 + k;
+
+            wb_init(&l);
+            if (k == 1) {
+                wb_u16(&l, 1);          /* one polygon of four points */
+                wb_u16(&l, 4);
+                wb_u16(&l, (u16)(b[0] / 10));
+                wb_u16(&l, (u16)(b[2] / 10));
+                wb_u16(&l, (u16)(b[1] / 10));
+                wb_u16(&l, (u16)(b[2] / 10));
+                wb_u16(&l, (u16)(b[1] / 10));
+                wb_u16(&l, (u16)(b[3] / 10));
+                wb_u16(&l, (u16)(b[0] / 10));
+                wb_u16(&l, (u16)(b[3] / 10));
+            } else if (k == 0) {
+                int z;
+
+                wb_u16(&l, (u16)m->count[v]);   /* a zone a mask, one rectangle */
+                for (z = 0; z < m->count[v]; z++) {
+                    wb_u16(&l, 1);
+                    wb_u16(&l, (u16)m->zone[v][z][0]);
+                    wb_u16(&l, (u16)m->zone[v][z][1]);
+                    wb_u16(&l, (u16)m->zone[v][z][2]);
+                    wb_u16(&l, (u16)m->zone[v][z][3]);
+                }
+            } else if (k == 3) {
+                wb_u16(&l, 1);
+                wb_u16(&l, (u16)-32000);
+                wb_u16(&l, (u16)-32000);
+                wb_u16(&l, 32000);
+                wb_u16(&l, 32000);
+            } else {
+                wb_u16(&l, 0);
+            }
+            memcpy(lists[at], l.data, l.size);
+            cam.lists[at] = lists[at];
+            cam.list_size[at] = (u32)l.size;
+            cam.views[v].list[k] = at;
+            wb_free(&l);
+        }
+    }
+    cam.list_count = cam.view_count * 4;
+    camera_build(out, &cam, view_size);
+}
+
+/* The camera's background, drawn in the frame of the first room it shows,
+ * and a mask for each box that is not a wall: what stands behind the box,
+ * seen from the camera, is the zone from the box to the room's far side. */
+static void background(u8 *pixels, const struct floor_src *f, int c, struct masks *m)
+{
+    static struct kit_scene scene;
+    static u8 owner[64000];
+    int view_of[256], box_of[256];
+    const s16 *h = f->cameras[c].head;
+    const struct wr_room *base;
+    int v, i;
+
+    memset(&scene, 0, sizeof(scene));
+    memset(m->count, 0, sizeof(m->count));
+    if (f->cameras[c].view_count == 0) {
+        memset(pixels, 0, 64000);
+        return;
+    }
+    base = &f->rooms[f->cameras[c].views[0]];
+    scene.camera[0] = h[0];
+    scene.camera[1] = h[1];
+    scene.camera[2] = h[2];
+    scene.camera[3] = (s16)((h[3] - base->x) * 10);
+    scene.camera[4] = (s16)((base->y - h[4]) * 10);
+    scene.camera[5] = (s16)((base->z - h[5]) * 10);
+    scene.camera[6] = h[6];
+    scene.camera[7] = h[7];
+    scene.camera[8] = h[8];
+    scene.floor[0] = scene.floor[2] = 32767;
+    scene.floor[1] = scene.floor[3] = -32767;
+    for (v = 0; v < f->cameras[c].view_count; v++) {
+        const struct wr_room *r = &f->rooms[f->cameras[c].views[v]];
+        /* zv_to_room from this room into the base room */
+        s16 dx = (s16)((base->x - r->x) * 10), dy = (s16)((base->y - r->y) * 10);
+        s16 dz = (s16)((base->z - r->z) * 10), b[4];
+
+        room_bounds(r, b);
+        scene.floor[0] = (s16)(b[0] - dx) < scene.floor[0] ? (s16)(b[0] - dx) : scene.floor[0];
+        scene.floor[1] = (s16)(b[1] - dx) > scene.floor[1] ? (s16)(b[1] - dx) : scene.floor[1];
+        scene.floor[2] = (s16)(b[2] + dz) < scene.floor[2] ? (s16)(b[2] + dz) : scene.floor[2];
+        scene.floor[3] = (s16)(b[3] + dz) > scene.floor[3] ? (s16)(b[3] + dz) : scene.floor[3];
+        for (i = 0; i < r->hardcol_count && scene.box_count < 256; i++) {
+            const s16 *z = r->hardcol[i].zv;
+            s16 *o = scene.boxes[scene.box_count];
+
+            o[0] = (s16)(z[0] - dx);
+            o[1] = (s16)(z[1] - dx);
+            o[2] = (s16)(z[2] + dy);
+            o[3] = (s16)(z[3] + dy);
+            o[4] = (s16)(z[4] + dz);
+            o[5] = (s16)(z[5] + dz);
+            view_of[scene.box_count] = v;
+            box_of[scene.box_count] = i;
+            scene.ramps[scene.box_count++] = z[3] - z[2] < 1200 ? KIT_CRATE : KIT_WALL;
+        }
+    }
+    kit_background(pixels, owner, &scene);
+
+    for (i = 0; i < scene.box_count; i++) {
+        int v = view_of[i], n = m->count[v];
+        const struct wr_room *r = &f->rooms[f->cameras[c].views[v]];
+        const s16 *z = r->hardcol[box_of[i]].zv;
+        s16 b[4];
+        /* the camera in this room's frame */
+        long cx = (long)(h[3] - r->x) * 10, cz = (long)(r->z - h[5]) * 10;
+
+        if (scene.ramps[i] == KIT_WALL || n >= MAX_MASKS) {
+            continue;
+        }
+        wb_init(&m->mask[v][n]);
+        if (!kit_mask(&m->mask[v][n], owner, i)) {
+            wb_free(&m->mask[v][n]);
+            continue;
+        }
+        room_bounds(r, b);
+        m->zone[v][n][0] = (s16)((cx > (z[0] + z[1]) / 2 ? b[0] : z[0]) / 10);
+        m->zone[v][n][2] = (s16)((cx > (z[0] + z[1]) / 2 ? z[1] : b[1]) / 10);
+        m->zone[v][n][1] = (s16)((cz > (z[4] + z[5]) / 2 ? b[2] : z[4]) / 10);
+        m->zone[v][n][3] = (s16)((cz > (z[4] + z[5]) / 2 ? z[5] : b[3]) / 10);
+        m->count[v] = n + 1;
+    }
+}
+
+static int pack_floor(const char *dir, const char *out_dir, int floor)
+{
+    static struct floor_src f;
+    static u8 pictures[MAX_CAMERAS][64000 + 768];
+    static struct masks cam_masks[MAX_CAMERAS];
+    char name[32];
+    u8 *text;
+    u32 size;
+    struct wbuf rooms, cams, room_bufs[MAX_ROOMS], cam_bufs[MAX_CAMERAS], file, masks[MAX_CAMERAS];
+    struct wr_entry e[MAX_ROOMS > MAX_CAMERAS ? MAX_ROOMS : MAX_CAMERAS];
+    u8 palette[AITD_PALETTE_BYTES];
+    int r, c, v, ok;
+
+    snprintf(name, sizeof(name), "floor%02d.txt", floor);
+    if ((text = read_file(dir, name, &size)) == NULL) {
+        return -1;                      /* no such floor */
+    }
+    ok = parse_floor((const char *)text, &f, name);
+    free(text);
+    if (!ok) {
+        return 0;
+    }
+    /* each room lists the cameras that show it */
+    for (r = 0; r < f.room_count; r++) {
+        f.rooms[r].camera_count = 0;
+        for (c = 0; c < f.camera_count; c++) {
+            for (v = 0; v < f.cameras[c].view_count; v++) {
+                if (f.cameras[c].views[v] == r && f.rooms[r].camera_count < 64) {
+                    f.rooms[r].cameras[f.rooms[r].camera_count++] = (s16)c;
+                }
+            }
+        }
+    }
+    for (r = 0; r < f.room_count; r++) {
+        wb_init(&room_bufs[r]);
+        room_build(&room_bufs[r], &f.rooms[r]);
+        e[r].data = room_bufs[r].data;
+        e[r].size = (u32)room_bufs[r].size;
+        e[r].tail = NULL;
+        e[r].tail_size = 0;
+    }
+    wb_init(&rooms);
+    blob_build(&rooms, e, f.room_count, NULL);
+    for (r = 0; r < f.room_count; r++) {
+        wb_free(&room_bufs[r]);
+    }
+    /* backgrounds and masks first: the camera records list the masks */
+    kit_palette(palette);
+    for (c = 0; c < f.camera_count; c++) {
+        background(pictures[c], &f, c, &cam_masks[c]);
+        memcpy(pictures[c] + 64000, palette, sizeof(palette));
+    }
+    for (c = 0; c < f.camera_count; c++) {
+        wb_init(&cam_bufs[c]);
+        camera_record(&cam_bufs[c], &f, c, &cam_masks[c]);
+        e[c].data = cam_bufs[c].data;
+        e[c].size = (u32)cam_bufs[c].size;
+    }
+    wb_init(&cams);
+    blob_build(&cams, e, f.camera_count, NULL);
+    for (c = 0; c < f.camera_count; c++) {
+        wb_free(&cam_bufs[c]);
+    }
+    e[0].data = rooms.data;
+    e[0].size = (u32)rooms.size;
+    e[1].data = cams.data;
+    e[1].size = (u32)cams.size;
+    wb_init(&file);
+    pak_build(&file, e, 2);
+    snprintf(name, sizeof(name), "ETAGE%02d.PAK", floor);
+    ok = write_buffer(out_dir, name, &file);
+    wb_free(&rooms);
+    wb_free(&cams);
+
+    /* backgrounds: 64000 pixels and a 6 bit palette per camera */
+    for (c = 0; c < f.camera_count && ok; c++) {
+        e[c].data = pictures[c];
+        e[c].size = 64000 + 768;
+    }
+    wb_init(&file);
+    pak_build(&file, e, f.camera_count);
+    snprintf(name, sizeof(name), "CAMERA%02d.PAK", floor);
+    ok = ok && write_buffer(out_dir, name, &file);
+
+    /* masks: a u32 offset per view to its table, which has a u32 offset
+     * per mask, relative to itself (world_mask) */
+    for (c = 0; c < f.camera_count && ok; c++) {
+        struct masks *m = &cam_masks[c];
+        int views = f.cameras[c].view_count > 0 ? f.cameras[c].view_count : 1, z;
+        u32 at = (u32)views * 4;
+
+        wb_init(&masks[c]);
+        for (v = 0; v < views; v++) {
+            int n = v < f.cameras[c].view_count ? m->count[v] : 0;
+
+            wb_u32(&masks[c], at);
+            at += (u32)n * 4;
+            for (z = 0; z < n; z++) {
+                at += (u32)m->mask[v][z].size;
+            }
+        }
+        for (v = 0; v < f.cameras[c].view_count; v++) {
+            u32 table = (u32)m->count[v] * 4;
+
+            for (z = 0; z < m->count[v]; z++) {
+                wb_u32(&masks[c], table);
+                table += (u32)m->mask[v][z].size;
+            }
+            for (z = 0; z < m->count[v]; z++) {
+                wb_bytes(&masks[c], m->mask[v][z].data, m->mask[v][z].size);
+                wb_free(&m->mask[v][z]);
+            }
+        }
+        e[c].data = masks[c].data;
+        e[c].size = (u32)masks[c].size;
+    }
+    wb_init(&file);
+    pak_build(&file, e, f.camera_count);
+    for (c = 0; c < f.camera_count; c++) {
+        wb_free(&masks[c]);
+    }
+    snprintf(name, sizeof(name), "MASK%02d.PAK", floor);
+    return ok && write_buffer(out_dir, name, &file);
+}
+
+/* objects.txt: object <n> field=value ... */
+static int pack_objects(const char *dir, const char *out_dir)
+{
+    static const char *const fields[27] = {
+        "actor", "body", "flags", "zv_type", "found_body", "found_name", "found_flags",
+        "found_life", "x", "y", "z", "alpha", "beta", "gamma", "floor", "room", "life_mode",
+        "life", "zone_life", "anim", "frame", "anim_type", "next_anim", "track_mode",
+        "track_number", "track_position", "mark"
+    };
+    static struct world_object objects[MAX_ENTRIES];
+    char w[40][64];
+    u32 size;
+    u8 *text = read_file(dir, "objects.txt", &size);
+    const char *p = (const char *)text;
+    int n, count = 0, i, k;
+    struct wbuf b;
+
+    if (text == NULL) {
+        error("is missing", "objects.txt");
+        return 0;
+    }
+    for (i = 0; i < MAX_ENTRIES; i++) {
+        s16 *f = (s16 *)&objects[i];
+
+        for (k = 0; k < 27; k++) {
+            f[k] = -1;
+        }
+        objects[i].flags = 0;
+        objects[i].zv_type = 0;
+        objects[i].flags2 = 0;
+        objects[i].x = objects[i].y = objects[i].z = 0;
+        objects[i].alpha = objects[i].beta = objects[i].gamma = 0;
+        objects[i].life_mode = 0;
+        objects[i].frame = 0;
+        objects[i].anim_type = 0;
+        objects[i].track_mode = 0;
+        objects[i].position_in_track = 0;
+        objects[i].field_24 = -1;
+    }
+    while (next_line(&p, w, 40, &n)) {
+        int index;
+
+        if (strcmp(w[0], "object") != 0 || n < 2 || (index = atoi(w[1])) < 0
+            || index >= MAX_ENTRIES) {
+            error("a line is not an object", "objects.txt");
+            free(text);
+            return 0;
+        }
+        count = index + 1 > count ? index + 1 : count;
+        for (i = 2; i < n; i++) {
+            char *eq = strchr(w[i], '=');
+
+            if (eq == NULL) {
+                continue;
+            }
+            *eq = '\0';
+            for (k = 0; k < 27 && strcmp(fields[k], w[i]) != 0; k++) {
+            }
+            if (k == 27) {
+                snprintf(s_error, sizeof(s_error), "objects.txt: no field %s", w[i]);
+                free(text);
+                return 0;
+            }
+            ((s16 *)&objects[index])[k] = (s16)strtol(eq + 1, NULL, 0);
+        }
+    }
+    free(text);
+    wb_init(&b);
+    objects_build(&b, objects, count);
+    return write_buffer(out_dir, "OBJETS.ITD", &b);
+}
+
+/* Every <folder>/NNN.<ext> as entry NNN of a container. */
+static int pack_numbered(const char *dir, const char *out_dir, const char *folder,
+                         const char *ext, const char *pak, int life)
+{
+    static u8 *data[MAX_ENTRIES];
+    static struct wr_entry e[MAX_ENTRIES];
+    int count = 0, i, ok = 1, missing = 0;
+    char name[64];
+
+    memset(e, 0, sizeof(e));
+    for (i = 0; i < MAX_ENTRIES && missing < 32; i++) {
+        u32 size = 0;
+
+        snprintf(name, sizeof(name), "%s/%03d.%s", folder, i, ext);
+        data[i] = read_file(dir, name, &size);
+        if (data[i] == NULL) {
+            missing++;
+            continue;
+        }
+        missing = 0;
+        count = i + 1;
+        if (life) {
+            struct wbuf b;
+            char why[128];
+
+            wb_init(&b);
+            if (!life_assemble((const char *)data[i], &b, why, sizeof(why))) {
+                snprintf(s_error, sizeof(s_error), "%s: %s", name, why);
+                wb_free(&b);
+                ok = 0;
+                break;
+            }
+            free(data[i]);
+            data[i] = b.data;
+            size = (u32)b.size;
+        }
+        e[i].data = data[i];
+        e[i].size = size;
+    }
+    if (ok) {
+        struct wbuf file;
+
+        if (count == 0) {
+            static const u8 end[2] = { 2, 0 };  /* a track's END, or nothing */
+
+            e[0].data = end;
+            e[0].size = 2;
+            count = 1;
+        }
+        wb_init(&file);
+        pak_build(&file, e, count);
+        ok = write_buffer(out_dir, pak, &file);
+    }
+    for (i = 0; i < MAX_ENTRIES; i++) {
+        free(data[i]);
+        data[i] = NULL;
+    }
+    return ok;
+}
+
+static int pack_resources(const char *out_dir)
+{
+    static struct wr_entry e[0x15];
+    struct wbuf font, file;
+    static const u8 one = 0;
+    int i, ok;
+
+    wb_init(&font);
+    kit_font(&font);
+    for (i = 0; i < 0x15; i++) {
+        e[i].data = &one;               /* nothing yet: the interface's art */
+        e[i].size = 1;
+    }
+    e[1].data = font.data;              /* the font, profile font_entry */
+    e[1].size = (u32)font.size;
+    wb_init(&file);
+    pak_build(&file, e, 0x15);
+    ok = write_buffer(out_dir, "ITD_RESS.PAK", &file);
+    wb_free(&font);
+    return ok;
+}
+
+int project_pack(const char *dir)
+{
+    char out_dir[1100];
+    u8 *ini, *texts;
+    u32 size;
+    struct wbuf b;
+    struct wr_entry e;
+    int floor, any = 0, r;
+    u16 defines[70];
+    s16 vars[256];
+    u8 priority[256];
+
+    s_error[0] = '\0';
+    if ((ini = read_file(dir, "project.ini", &size)) == NULL) {
+        error("is missing", "project.ini");
+        return 0;
+    }
+    path_of(out_dir, sizeof(out_dir), dir, "build");
+    platform_make_dir(out_dir);
+    if (!write_file(out_dir, "PROJECT.INI", ini, size)) {
+        free(ini);
+        return 0;
+    }
+    free(ini);
+
+    for (floor = 0; floor < 100; floor++) {
+        r = pack_floor(dir, out_dir, floor);
+        if (r == 0) {
+            return 0;
+        }
+        any |= r > 0;
+    }
+    if (!any) {
+        error("is missing", "floor00.txt");
+        return 0;
+    }
+    if (!pack_objects(dir, out_dir)
+        || !pack_numbered(dir, out_dir, "life", "life", "LISTLIFE.PAK", 1)
+        || !pack_numbered(dir, out_dir, "bodies", "body", "LISTBODY.PAK", 0)
+        || !pack_numbered(dir, out_dir, "anims", "anim", "LISTANIM.PAK", 0)
+        || !pack_numbered(dir, out_dir, "tracks", "track", "LISTTRAK.PAK", 0)
+        || !pack_resources(out_dir)) {
+        return 0;
+    }
+    if ((texts = read_file(dir, "texts.txt", &size)) == NULL) {
+        error("is missing", "texts.txt");
+        return 0;
+    }
+    e.data = texts;
+    e.size = size;
+    e.tail = NULL;
+    e.tail_size = 0;
+    wb_init(&b);
+    pak_build(&b, &e, 1);
+    free(texts);
+    if (!write_buffer(out_dir, "TEXTES.PAK", &b)) {
+        return 0;
+    }
+    memset(defines, 0, sizeof(defines));
+    memset(vars, 0, sizeof(vars));
+    memset(priority, 0, sizeof(priority));
+    wb_init(&b);
+    defines_build(&b, defines, 70);
+    if (!write_buffer(out_dir, "DEFINES.ITD", &b)) {
+        return 0;
+    }
+    wb_init(&b);
+    vars_build(&b, vars, 256);
+    if (!write_buffer(out_dir, "VARS.ITD", &b)) {
+        return 0;
+    }
+    return write_file(out_dir, "Priority.ITD", priority, sizeof(priority));
+}
+
+/* ---- reading PROJECT.INI at start-up (game.c) ---------------------------- */
+
+int project_settings(char *name, size_t name_size, int *start_floor, int *start_room)
+{
+    char path[1024];
+    FILE *f;
+    char text[4096];
+    size_t n;
+    const char *p;
+
+    if (!platform_resolve_path("PROJECT.INI", path, sizeof(path)) || (f = fopen(path, "rb")) == NULL) {
+        return 0;
+    }
+    n = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[n] = '\0';
+    *start_floor = ini_int(text, "start_floor", 0);
+    *start_room = ini_int(text, "start_room", 0);
+    snprintf(name, name_size, "New Game");
+    p = strstr(text, "name=");
+    if (p != NULL && (p == text || p[-1] == '\n')) {
+        size_t k = 0;
+
+        p += 5;
+        while (p[k] != '\0' && p[k] != '\r' && p[k] != '\n' && k + 1 < name_size) {
+            name[k] = p[k];
+            k++;
+        }
+        name[k] = '\0';
+    }
+    return 1;
+}

@@ -67,6 +67,8 @@ ENGINE_SRC := \
 	src/editor/wr_world.c \
 	src/editor/wr_text.c \
 	src/editor/roundtrip.c \
+	src/editor/kit.c \
+	src/editor/project.c \
 	src/editor/ed_game.c \
 	src/editor/ed_vars.c \
 	src/platforms/common.c \

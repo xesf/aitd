@@ -217,6 +217,10 @@ int platform_resolve_path(const char *name, char *out, size_t out_size)
 {
     const char *dir = common_data_dir();
 
+    if (getenv("AITD_TRACE_FILES") != NULL) {
+        fprintf(stderr, "file %s\n", name);
+    }
+
     if (platform_is_directory(platform_edit_dir())
         && resolve_in(platform_edit_dir(), name, out, out_size)) {
         return 1;

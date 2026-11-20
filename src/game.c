@@ -10,6 +10,7 @@
 #include "aitd.h"
 #include "boot.h"
 #include "game.h"
+#include "editor/project.h"
 #include "platform.h"
 
 /* The 16 interface colours laid over every camera palette. AITD2.EXE keeps
@@ -188,14 +189,25 @@ static int folder_present(const char *name)
         && platform_is_directory(path);
 }
 
+static int s_project;
+static char s_project_name[64];
+static int s_project_floor, s_project_room;
+
 const struct game_profile *game_detect(void)
 {
     const char *override = getenv("AITD_GAME");
     int i;
 
     s_current = NULL;
+    s_project = 0;
     if (override != NULL && override[0] != '\0') {
         s_current = profile_by_name(override);
+    }
+    /* A game made with the engine: the AITD3 engine with its settings. */
+    if (s_current == NULL && project_settings(s_project_name, sizeof(s_project_name),
+                                              &s_project_floor, &s_project_room)) {
+        s_current = &s_aitd3;
+        s_project = 1;
     }
     for (i = 0; s_current == NULL && i < PROFILE_COUNT; i++) {
         if (file_present(s_profiles[i]->marker_file)) {
@@ -232,8 +244,33 @@ const struct game_profile *game_detect(void)
         cd.music_source = MUSIC_CD;
         s_current = &cd;
     }
+    if (s_project) {
+        /* No intro, no menu, no music yet: straight into the start room. */
+        static struct game_profile project;
+
+        project = *s_current;
+        project.name = s_project_name;
+        project.marker_file = "PROJECT.INI";
+        project.start_floor = s_project_floor;
+        project.start_room = s_project_room;
+        project.intro_floor = project.intro_room = -1;
+        project.intro_movies = NULL;
+        project.boot_intro = NULL;
+        project.boot_attract = NULL;
+        project.boot_new_game = NULL;
+        project.menu_style = MENU_STYLE_NONE;
+        project.menu_music = -1;
+        project.sequence_names = NULL;
+        project.sequence_count = 0;
+        s_current = &project;
+    }
     platform_set_overlay_dir(s_current->resolution_dir);
     return s_current;
+}
+
+int game_is_project(void)
+{
+    return s_project;
 }
 
 const struct game_profile *game_current(void)

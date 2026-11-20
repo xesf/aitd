@@ -31,6 +31,8 @@
 #include "menu.h"
 #include "editor/editor.h"
 #include "editor/writer.h"
+#include "editor/project.h"
+#include "exe_tables.h"
 #include "pak.h"
 #include "savegame.h"
 #include "platform.h"
@@ -346,6 +348,26 @@ int harness_run(int argc, char **argv)
         free(text);
         mem_free(script);
         engine_shutdown();
+        return 1;
+    }
+
+    if (strcmp(stage, "new") == 0 || strcmp(stage, "pack") == 0) {
+        /* AITD_PROJECT=<folder>: a new game from the starter kit, or the
+         * engine's files built from a project (editor/project.c). */
+        const char *dir = getenv("AITD_PROJECT");
+        int ok;
+
+        if (dir == NULL || dir[0] == '\0') {
+            fprintf(stderr, "set AITD_PROJECT to the project's folder\n");
+            exit(1);
+        }
+        exe_tables_init();
+        ok = stage[0] == 'n' ? project_new(dir) : project_pack(dir);
+        if (!ok) {
+            fprintf(stderr, "%s\n", project_error());
+            exit(1);
+        }
+        printf("stage %s: %s\n", stage, dir);
         return 1;
     }
 
