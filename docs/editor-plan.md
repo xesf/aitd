@@ -130,7 +130,8 @@ works on a project.
 In this order:
 
 1. Rooms: bounds, collision boxes, zones, links between rooms. Edit them
-   in the map panel and with a handle in the game view.
+   in the map panel and with a handle in the game view. Done (M5) in the
+   Rooms viewer, from above; handles in the game view are still to come.
 2. Cameras: position, angles, focal length; a wireframe preview of the
    room from the camera; the rooms each camera sees.
 3. Backgrounds: import a PNG and reduce it to the room palette, with the
@@ -151,6 +152,10 @@ In this order:
 
 ## Phase 5: play-test
 
+The Rooms viewer's Build and play is the first part of it (M5): it saves
+the floor file, builds the project and reloads the floor in the running
+game.
+
 - F5 plays from the current room with the current changes, after the
   resource caches reload. F10 goes back to the editor.
 - A project check, run without a window through the harness: every room
@@ -165,4 +170,5 @@ In this order:
 | M2 (done) | Inspector and map panel on the running game |
 | M3 (done) | Writers that pass the round-trip test |
 | M4 (done) | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |
-| M5 and later | The authoring panels, in the Phase 4 order |
+| M5 (done) | The Rooms viewer: a project's collision boxes and zones from above, saved to its floor file, built and reloaded in the running game |
+| M6 and later | The other authoring panels, in the Phase 4 order |

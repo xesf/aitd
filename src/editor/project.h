@@ -8,6 +8,33 @@
 
 #include <stddef.h>
 
+#include "aitd.h"
+#include "editor/writer.h"
+
+enum { PROJECT_ROOMS = 64, PROJECT_CAMERAS = 64, PROJECT_BOXES = 256 };
+
+/* A floor of a project, as floorNN.txt has it. A room's hardcol and zones
+ * point into `boxes` and `zones`. */
+struct project_floor {
+    struct wr_room rooms[PROJECT_ROOMS];
+    struct wr_box boxes[PROJECT_ROOMS][PROJECT_BOXES], zones[PROJECT_ROOMS][PROJECT_BOXES];
+    int room_count;
+    struct {
+        s16 head[9];            /* alpha beta gamma, x y z, z offset, focal x y */
+        int views[PROJECT_ROOMS], view_count;
+    } cameras[PROJECT_CAMERAS];
+    int camera_count;
+};
+
+/* Reads and writes floorNN.txt. Writing replaces the file, its comments
+ * with it. 0, with project_error, on failure. */
+int project_floor_load(const char *dir, int floor, struct project_floor *f);
+int project_floor_save(const char *dir, int floor, const struct project_floor *f);
+
+/* The project the data folder was built from (project_dir= in
+ * PROJECT.INI, which the pack step writes), or NULL. */
+const char *project_dir(void);
+
 /* Makes a project in `dir` from the starter kit: one floor, one room, one
  * camera and a player who walks. 0, with project_error, on failure. */
 int project_new(const char *dir);

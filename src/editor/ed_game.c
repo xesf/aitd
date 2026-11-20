@@ -28,6 +28,7 @@
 
 #include "aitd.h"
 #include "actor.h"
+#include "life.h"
 #include "menu.h"
 #include "palette.h"
 #include "r3d.h"
@@ -649,9 +650,24 @@ static void game_draw(void)
                             : "F5 run  F6 step  P player  click to select  F10 back");
 }
 
+static int s_reload;
+
+void ed_game_reload(void)
+{
+    g_change_floor = 1;
+    g_new_floor = g_cur_floor;
+    g_new_room = g_cur_room;
+    s_reload = 1;
+    ed_show(&ed_view_game);
+}
+
 static void game_open(void)
 {
     s_fit = 1;
+    if (s_reload) {
+        s_reload = 0;
+        ed_step();              /* the scene loop reloads the floor */
+    }
 }
 
 const struct ed_viewer ed_view_game = {

@@ -114,6 +114,23 @@ AITD_DATA_DIR=data/INDARK3 AITD_LIFE=647 ./aitd --stage=life-text
 The text form is in `src/editor/life_text.c`. A script that does not
 assemble stops the pack step with its file, line and reason.
 
+## Change rooms in the editor
+
+While a project plays, F10 opens the editor. Its Rooms tab shows the
+rooms of the floor the game is on, from above:
+
+- Click a collision box or a zone to select it. Drag it to move it, or
+  drag one of its corners to size it. The wheel zooms.
+- The side panel shows the selected box's values, and makes, copies and
+  deletes boxes and zones.
+- **Save** writes `floorNN.txt`. The editor writes the whole file, so the
+  comments in it are lost.
+- **Build and play** saves, builds the project and reloads the floor in
+  the game. The Game tab then shows the new room, stopped; F5 runs it.
+
+The editor finds the project's folder in `build/PROJECT.INI`, which the
+pack step writes.
+
 ## What is not there yet
 
 - Pictures of your own for the backgrounds. Every background is drawn

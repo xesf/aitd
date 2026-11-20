@@ -71,6 +71,7 @@ ENGINE_SRC := \
 	src/editor/project.c \
 	src/editor/ed_game.c \
 	src/editor/ed_vars.c \
+	src/editor/ed_rooms.c \
 	src/platforms/common.c \
 	src/platforms/mixer.c
 

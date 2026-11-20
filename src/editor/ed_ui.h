@@ -36,6 +36,7 @@ struct ed_viewer {
 
 extern const struct ed_viewer ed_view_game;
 extern const struct ed_viewer ed_view_vars;
+extern const struct ed_viewer ed_view_rooms;
 extern const struct ed_viewer ed_view_pictures;
 extern const struct ed_viewer ed_view_models;
 extern const struct ed_viewer ed_view_fonts;
@@ -49,6 +50,9 @@ void ed_run(int on);
 void ed_step(void);
 /* Switches to the viewer after this frame. */
 void ed_show(const struct ed_viewer *viewer);
+/* Reloads the game's floor from its files (after a build) and runs one
+ * frame of it in the Game viewer. */
+void ed_game_reload(void);
 /* Opens the life viewer on a script. */
 void ed_life_show(int script);
 

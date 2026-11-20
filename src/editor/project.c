@@ -26,6 +26,10 @@
  * project has pictures of its own; masks are empty.
  */
 
+#if !defined(_WIN32) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700       /* realpath */
+#endif
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +42,8 @@
 #include "editor/project.h"
 #include "editor/writer.h"
 
-enum { MAX_ROOMS = 64, MAX_CAMERAS = 64, MAX_BOXES = 256, MAX_ENTRIES = 1024, MAX_MASKS = 16 };
+enum { MAX_ROOMS = PROJECT_ROOMS, MAX_CAMERAS = PROJECT_CAMERAS, MAX_BOXES = PROJECT_BOXES,
+       MAX_ENTRIES = 1024, MAX_MASKS = 16 };
 
 /* The masks of a camera: per view, the boxes that hide what stands behind
  * them, each a mask and the zone (tenths) where an actor is behind it. */
@@ -271,18 +276,7 @@ static int ini_int(const char *text, const char *key, int fallback)
     return fallback;
 }
 
-struct floor_src {
-    struct wr_room rooms[MAX_ROOMS];
-    struct wr_box boxes[MAX_ROOMS][MAX_BOXES], zones[MAX_ROOMS][MAX_BOXES];
-    int room_count;
-    struct {
-        s16 head[9];
-        int views[MAX_ROOMS], view_count;
-    } cameras[MAX_CAMERAS];
-    int camera_count;
-};
-
-static int parse_floor(const char *text, struct floor_src *f, const char *name)
+static int parse_floor(const char *text, struct project_floor *f, const char *name)
 {
     char w[16][64];
     int n, k, room = -1, cam = -1;
@@ -338,6 +332,100 @@ static int parse_floor(const char *text, struct floor_src *f, const char *name)
     return 1;
 }
 
+int project_floor_load(const char *dir, int floor, struct project_floor *f)
+{
+    char name[32];
+    u32 size;
+    u8 *text;
+    int ok;
+
+    s_error[0] = '\0';
+    snprintf(name, sizeof(name), "floor%02d.txt", floor);
+    if ((text = read_file(dir, name, &size)) == NULL) {
+        error("is missing", name);
+        return 0;
+    }
+    ok = parse_floor((const char *)text, f, name);
+    free(text);
+    return ok;
+}
+
+static void put_boxes(struct wbuf *b, const char *kind, const struct wr_box *boxes, int count)
+{
+    char line[160];
+    int i;
+
+    for (i = 0; i < count; i++) {
+        const struct wr_box *x = &boxes[i];
+
+        snprintf(line, sizeof(line), "%s %d %d %d %d %d %d %d %d\n", kind, x->zv[0], x->zv[1],
+                 x->zv[2], x->zv[3], x->zv[4], x->zv[5], x->param, x->type);
+        wb_bytes(b, line, strlen(line));
+    }
+}
+
+int project_floor_save(const char *dir, int floor, const struct project_floor *f)
+{
+    struct wbuf b;
+    char line[200], name[32];
+    int r, c, v;
+
+    s_error[0] = '\0';
+    wb_init(&b);
+    snprintf(line, sizeof(line),
+             "; Floor %d, written by the editor. Boxes in the room's units, y down;\n"
+             "; room and camera positions in tenths (docs/projects.md).\n", floor);
+    wb_bytes(&b, line, strlen(line));
+    for (r = 0; r < f->room_count; r++) {
+        const struct wr_room *room = &f->rooms[r];
+
+        snprintf(line, sizeof(line), "room %d %d %d %d\n", r, room->x, room->y, room->z);
+        wb_bytes(&b, line, strlen(line));
+        put_boxes(&b, "hard", room->hardcol, room->hardcol_count);
+        put_boxes(&b, "zone", room->zones, room->zone_count);
+    }
+    for (c = 0; c < f->camera_count; c++) {
+        const s16 *h = f->cameras[c].head;
+
+        snprintf(line, sizeof(line), "camera %d %d %d %d %d %d %d %d %d %d\n", c, h[0], h[1],
+                 h[2], h[3], h[4], h[5], h[6], h[7], h[8]);
+        wb_bytes(&b, line, strlen(line));
+        for (v = 0; v < f->cameras[c].view_count; v++) {
+            snprintf(line, sizeof(line), "view %d\n", f->cameras[c].views[v]);
+            wb_bytes(&b, line, strlen(line));
+        }
+    }
+    snprintf(name, sizeof(name), "floor%02d.txt", floor);
+    return write_buffer(dir, name, &b);
+}
+
+const char *project_dir(void)
+{
+    static char dir[1024];
+    char path[1024], text[4096];
+    FILE *f;
+    size_t n, k = 0;
+    const char *p;
+
+    if (!platform_resolve_path("PROJECT.INI", path, sizeof(path)) || (f = fopen(path, "rb")) == NULL) {
+        return NULL;
+    }
+    n = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[n] = '\0';
+    p = strstr(text, "\nproject_dir=");
+    if (p == NULL) {
+        return NULL;
+    }
+    p += 13;
+    while (p[k] != '\0' && p[k] != '\r' && p[k] != '\n' && k + 1 < sizeof(dir)) {
+        dir[k] = p[k];
+        k++;
+    }
+    dir[k] = '\0';
+    return dir;
+}
+
 /* The bounds of a room's collision boxes, x1 x2 z1 z2. */
 static void room_bounds(const struct wr_room *r, s16 *out)
 {
@@ -362,7 +450,7 @@ static void room_bounds(const struct wr_room *r, s16 *out)
 /* A view's four lists (formats.md, "Camera record"): the mask zones, the
  * camera zone over the room's bounds (tenths), no background animations,
  * and a view rectangle over everything. */
-static void camera_record(struct wbuf *out, const struct floor_src *f, int c,
+static void camera_record(struct wbuf *out, const struct project_floor *f, int c,
                           const struct masks *m)
 {
     static struct wr_camera cam;
@@ -428,7 +516,7 @@ static void camera_record(struct wbuf *out, const struct floor_src *f, int c,
 /* The camera's background, drawn in the frame of the first room it shows,
  * and a mask for each box that is not a wall: what stands behind the box,
  * seen from the camera, is the zone from the box to the room's far side. */
-static void background(u8 *pixels, const struct floor_src *f, int c, struct masks *m)
+static void background(u8 *pixels, const struct project_floor *f, int c, struct masks *m)
 {
     static struct kit_scene scene;
     static u8 owner[64000];
@@ -510,7 +598,7 @@ static void background(u8 *pixels, const struct floor_src *f, int c, struct mask
 
 static int pack_floor(const char *dir, const char *out_dir, int floor)
 {
-    static struct floor_src f;
+    static struct project_floor f;
     static u8 pictures[MAX_CAMERAS][64000 + 768];
     static struct masks cam_masks[MAX_CAMERAS];
     char name[32];
@@ -525,9 +613,8 @@ static int pack_floor(const char *dir, const char *out_dir, int floor)
     if ((text = read_file(dir, name, &size)) == NULL) {
         return -1;                      /* no such floor */
     }
-    ok = parse_floor((const char *)text, &f, name);
     free(text);
-    if (!ok) {
+    if (!project_floor_load(dir, floor, &f)) {
         return 0;
     }
     /* each room lists the cameras that show it */
@@ -806,11 +893,28 @@ int project_pack(const char *dir)
     }
     path_of(out_dir, sizeof(out_dir), dir, "build");
     platform_make_dir(out_dir);
-    if (!write_file(out_dir, "PROJECT.INI", ini, size)) {
+    {
+        /* the project's own settings, and where its sources are */
+        char full[1024], line[1100];
+        struct wbuf b2;
+
+#ifdef _WIN32
+        if (_fullpath(full, dir, sizeof(full)) == NULL) {
+#else
+        if (realpath(dir, full) == NULL) {
+#endif
+            snprintf(full, sizeof(full), "%s", dir);
+        }
+        wb_init(&b2);
+        wb_bytes(&b2, ini, size);
+        snprintf(line, sizeof(line), "%sproject_dir=%s\n",
+                 size > 0 && ini[size - 1] != '\n' ? "\n" : "", full);
+        wb_bytes(&b2, line, strlen(line));
         free(ini);
-        return 0;
+        if (!write_buffer(out_dir, "PROJECT.INI", &b2)) {
+            return 0;
+        }
     }
-    free(ini);
 
     for (floor = 0; floor < 100; floor++) {
         r = pack_floor(dir, out_dir, floor);

@@ -30,6 +30,9 @@ in the `VERSION` file, and `aitd --version` prints it.
   starter kit, a room with a figure you walk around, made by the engine
   itself; `make play PROJECT=mygame` builds and plays it. The rooms,
   objects, texts and scripts are text files. See `docs/projects.md`.
+- The editor's Rooms tab changes a project's collision boxes and zones
+  from above, saves them to the project, and builds and reloads the room
+  in the running game.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the
