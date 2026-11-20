@@ -7,8 +7,13 @@
  * on screen, the palette, the raster target and clip, and the 3D camera,
  * so the game carries on where it was.
  *
+ * It draws on a 640 x 480 screen of its own, so it opens only on hosts
+ * that can show one (platform_video_set_mode): the desktop and the web.
+ *
  * The viewers (ed_*.c) read the title's data directly; none of them
- * changes it yet. Tab or the number keys switch between them.
+ * changes it yet. Tab, the number keys or a click on a tab switch between
+ * them. A text field that has the keyboard takes the keys first, Escape
+ * included.
  */
 
 #include <stdlib.h>
@@ -114,21 +119,18 @@ void editor_run(void)
     if (s_active || target == NULL || (screen = malloc(SCREEN_PIXELS)) == NULL) {
         return;
     }
+    if ((canvas = open_screen()) == NULL) {
+        free(screen);
+        return;
+    }
     s_active = 1;
     memcpy(screen, target, SCREEN_PIXELS);
     memcpy(palette, g_palette_buffer, sizeof(palette));
     memcpy(g_ed_game_palette, palette, sizeof(palette));
     r3d_view_save(&view);
     ticks_freeze();
-    /* The viewers draw on the 640 x 480 screen, or on the game's where the
-     * host cannot change the frame size. Either way g_raster is the
-     * editor's until it closes. */
-    canvas = open_screen();
-    if (canvas != NULL) {
-        raster_init(canvas, ED_WIDTH, ED_HEIGHT);
-    } else {
-        raster_init(target, g_screen_width, g_screen_height);
-    }
+    /* g_raster is the editor's until it closes. */
+    raster_init(canvas, ED_WIDTH, ED_HEIGHT);
     wait_released();
 
     ed_use_palette(g_ed_game_palette);
@@ -136,17 +138,24 @@ void editor_run(void)
         s_viewers[s_current]->open();
     }
     for (;;) {
-        int sc;
+        int sc, tab;
 
-        s_viewers[s_current]->draw();
-        if (canvas != NULL) {
-            platform_video_present(canvas, ED_WIDTH, ED_HEIGHT);
-        }
         /* The poll also presents the game's buffer; the host ignores it
          * while the frame is the editor's size. */
         input_poll();
+        ed_input_frame();
+        s_viewers[s_current]->draw();
+        ed_overlays();
+        platform_video_present(canvas, ED_WIDTH, ED_HEIGHT);
         sc = next_key();
-        if (sc == SC_EDITOR || sc == SC_ESC) {
+        if ((tab = ed_tab_clicked()) >= 0 && tab != s_current) {
+            switch_to(tab);
+        }
+        if (sc == SC_EDITOR) {
+            break;
+        } else if (ed_focus_key(sc)) {
+            /* typed into a field */
+        } else if (sc == SC_ESC) {
             break;
         } else if (sc == SC_TAB) {
             switch_to(s_current + 1);
@@ -167,10 +176,8 @@ void editor_run(void)
     }
     wait_released();
 
-    if (canvas != NULL) {
-        platform_video_set_mode(g_screen_width, g_screen_height);
-        free(canvas);
-    }
+    platform_video_set_mode(g_screen_width, g_screen_height);
+    free(canvas);
     g_raster = raster;
     r3d_view_restore(&view);
     memcpy(target, screen, SCREEN_PIXELS);

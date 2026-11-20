@@ -57,15 +57,32 @@ extern u8 g_ed_game_palette[AITD_PALETTE_BYTES];
 /* Sets the palette on screen and picks the editor's colours from it. */
 void ed_use_palette(const u8 *palette);
 
-/* The editor's screen: 640 x 480 on hosts that can show it
- * (platform_video_set_mode), else the game's own size. */
+/* The editor's screen, 640 x 480. It opens only on hosts that can show
+ * it (platform_video_set_mode). */
 enum { ED_WIDTH = 640, ED_HEIGHT = 480 };
 s16 ed_width(void);
 s16 ed_height(void);
 
-/* The top bar (title and viewers, the current one lit) and the bottom
- * bar (the viewer's help); the space between is ed_top()..ed_bottom(). */
+/* A rectangle of the screen, both corners inside. */
+struct ed_box {
+    s16 x1, y1, x2, y2;
+};
+
+/* The areas between the bars: `view` shows a game frame at 320 x 240 (its
+ * 4:3 shape), `side` is beside it, `bottom` under both, and `top` is view
+ * and side together. A viewer uses the ones it needs. */
+struct ed_layout {
+    struct ed_box view, side, bottom, top;
+};
+
+void ed_layout(struct ed_layout *out);
+
+/* The top bar (the viewers' tabs, the current one lit) and the bottom
+ * bar (the viewer's help); the space between is ed_top()..ed_bottom().
+ * A click on a tab is kept for the editor (ed_tab_clicked). */
 void ed_bars(int current, const char *help);
+/* The tab clicked in this frame's bars, or -1; reading it clears it. */
+int ed_tab_clicked(void);
 s16 ed_top(void);
 s16 ed_bottom(void);
 s16 ed_line(void);              /* height of a line of text */
@@ -73,6 +90,8 @@ s16 ed_line(void);              /* height of a line of text */
 void ed_clear(u8 colour);
 /* Copies a width x height picture to x, y, cut to the screen. */
 void ed_blit(s16 x, s16 y, const u8 *pixels, s16 width, s16 height);
+/* Stretches a width x height picture over the box, nearest pixel. */
+void ed_blit_scaled(const struct ed_box *box, const u8 *pixels, s16 width, s16 height);
 void ed_rect(s16 x1, s16 y1, s16 x2, s16 y2, u8 colour);
 /* The editor's 8 x 8 font (ed_font8.c): characters 32..126. */
 extern const u8 g_ed_font8[95][8];
@@ -86,11 +105,70 @@ s16 ed_text_game_width(const char *text);
 s16 ed_line_game(void);
 
 /* A scrolling list of `count` rows in x1..x2, y1..y2: `row` writes the
- * text of a row. Keeps *first so that `selected` stays in view. */
-void ed_list(s16 x1, s16 y1, s16 x2, s16 y2, int count, int selected, int *first,
-             void (*row)(int index, char *out, size_t size));
+ * text of a row. A click selects a row, the wheel scrolls, and a click
+ * or drag in the scroll bar on the right jumps. After a list key moves
+ * *selected, the list scrolls to keep it in view. Returns 1 when a click
+ * changed *selected. */
+int ed_list(s16 x1, s16 y1, s16 x2, s16 y2, int count, int *selected, int *first,
+            void (*row)(int index, char *out, size_t size));
+
+/* Makes the list of *selected scroll to it in its next frame, after the
+ * selection moved some other way than a list key. */
+void ed_list_follow(int *selected);
 
 /* Moves a selection for a list key; returns 1 when the key was a list key. */
 int ed_list_key(int scancode, int *selected, int count, int page);
+
+/* ---- mouse and widgets (ed_widget.c) ---------------------------------- */
+
+/* The mouse as this frame sees it, in screen pixels: the left button down
+ * (held), just pressed or released, the right button just pressed, wheel
+ * notches (up positive). A widget that takes the press or the wheel
+ * clears it. `captured`: an open drop-down has the pointer. */
+struct ed_mouse {
+    s16 x, y;
+    int held, pressed, released, right, wheel, captured;
+};
+
+extern struct ed_mouse g_ed_mouse;
+
+/* Reads the mouse; once per frame, after the input poll. */
+void ed_input_frame(void);
+
+int ed_hover(s16 x1, s16 y1, s16 x2, s16 y2);
+/* A left press in the box: takes it and returns 1. */
+int ed_click(s16 x1, s16 y1, s16 x2, s16 y2);
+/* The wheel's notches over the box, taken; 0 elsewhere. */
+int ed_wheel(s16 x1, s16 y1, s16 x2, s16 y2);
+
+/* A one pixel outline. */
+void ed_frame(s16 x1, s16 y1, s16 x2, s16 y2, u8 colour);
+/* Clears the box, with a title strip when title is not NULL; returns the
+ * first row under the strip. */
+s16 ed_panel(const struct ed_box *box, const char *title);
+
+/* The height of a button, a field, a number and a drop-down. */
+s16 ed_widget_height(void);
+/* Returns 1 when clicked. */
+int ed_button(s16 x, s16 y, const char *label);
+/* Toggles *value on a click; returns 1 when it did. */
+int ed_check(s16 x, s16 y, const char *label, int *value);
+/* label [-] value [+]: the arrows and the wheel step it, a sideways drag
+ * on the value changes it a step every 4 pixels; kept in min..max.
+ * Returns 1 when it changed. */
+int ed_number(s16 x, s16 y, const char *label, int *value, int min, int max, int step);
+/* A line of text: a click gives it the keyboard; Enter or Escape gives it
+ * back, Backspace and Delete erase. Returns 1 in the frame Enter is
+ * pressed in it. */
+int ed_field(s16 x, s16 y, s16 width, char *text, size_t size);
+/* Gives a key to the field that has the keyboard; 1 when one took it. */
+int ed_focus_key(int scancode);
+int ed_focused(void);
+/* A drop-down list of items: a click opens it, the wheel over it steps.
+ * The choice made in the open list lands in *selected during
+ * ed_overlays, so the viewer sees it in the next frame. */
+int ed_choice(s16 x, s16 y, s16 width, const char *const *items, int count, int *selected);
+/* Draws the open drop-down over the screen; last thing in a frame. */
+void ed_overlays(void);
 
 #endif /* AITD_ED_UI_H */

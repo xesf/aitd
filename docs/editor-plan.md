@@ -9,8 +9,8 @@ make a new game on this engine.
   deflate PAKs, HYB sprites, ETAGE floors. It is the engine's reference
   build and the most complete code path.
 - **Platforms: desktop and web.** The editor needs the 640 x 480 mode,
-  so it runs on macOS, Linux, Windows and web. On other hosts it stays
-  the 320 x 200 viewer it is today.
+  so it runs on macOS, Linux, Windows and web. On other hosts F10 does
+  nothing.
 - **Storage: project sources and a build step.** The editor edits source
   assets in a project folder. A pack step builds the PAKs from them. The
   editor never writes over a title's original files.
@@ -34,6 +34,9 @@ A key toggles the game view to 2× (640 x 400), with the panels drawn over
 it. The Time Gate 640 x 400 frame shows at 1×.
 
 ## Phase 0: 640 x 480 editor screen
+
+Done (M1). Of the widgets, the tree, the modal dialog and the file
+picker wait for the milestone that first needs them (M4).
 
 - Add `platform_video_set_mode(width, height)` to `platform.h`. The
   backends drop a frame whose size is not the window's, so the mode must
@@ -132,7 +135,7 @@ In this order:
 
 | Milestone | Result |
 |---|---|
-| M1 | 640 x 480 mode, mouse, widgets; the five viewers in the new layout |
+| M1 (done) | 640 x 480 mode, mouse, widgets; the five viewers in the new layout |
 | M2 | Inspector and map panel on the running game |
 | M3 | Writers that pass the round-trip test |
 | M4 | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |

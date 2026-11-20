@@ -7,6 +7,13 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+### Added
+- The editor (F10) has its own 640 x 480 screen on macOS, Linux, Windows
+  and the web, and works with the mouse: click the tabs and lists, scroll
+  with the wheel, drag a model to turn it. Each viewer shows a picture or
+  model at the game's 4:3 shape beside its list. The text viewer can
+  search. The editor no longer opens on DOS, PSP, Vita and iOS.
+
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the
   games it finds in the folders of `ux0:data/aitd` and plays the one you

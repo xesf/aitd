@@ -2,7 +2,8 @@
  * ed_life.c - the life script viewer: every script of LISTLIFE.PAK as a
  * listing, with the game's variables shown at their current values, and
  * the objects that run the script. A > marks the lines the script ran the
- * last time it ran (life.c keeps them).
+ * last time it ran (life.c keeps them). Under the listing are the scripts
+ * and the objects that run the selected one: click either to go to it.
  *
  * The operand shapes per title are the ones tools/life/lifecheck.py and
  * tgcheck.py confirm by parsing every script of each title to its exact
@@ -429,6 +430,10 @@ static int s_first;
 static int s_line;
 static int s_size;
 static int s_object = -1;       /* the object Enter last went to */
+static int s_script_first;
+static int s_user_row, s_user_first;
+static int s_users[256];        /* the objects that run the script */
+static int s_user_count;
 
 static void life_open(void)
 {
@@ -487,8 +492,9 @@ static void life_key(int sc)
     case ED_KEY_LEFT: if (s_entry > 0) s_entry--; s_object = -1; break;
     case ED_KEY_RIGHT: if (s_entry < s_count - 1) s_entry++; s_object = -1; break;
     case ED_KEY_ENTER: next_object(); break;
-    default: break;
+    default: return;
     }
+    ed_list_follow(&s_entry);
 }
 
 /* Whether the script ran the line the last time it ran (life_ran). */
@@ -511,35 +517,103 @@ static void row(int index, char *out, size_t size)
              s_lines[index].depth * 2, "", s_lines[index].text);
 }
 
-static void life_draw(void)
+static const char *object_name(int index)
 {
-    char line[160];
-    s16 top = ed_top(), bottom = ed_bottom();
-    int i, users = 0;
+    struct world_object *o = object_get(index);
 
-    load();
-    ed_clear(g_ed.black);
-    snprintf(line, sizeof(line), "LISTLIFE %d/%d %db used by", s_entry, s_count - 1,
-             s_size);
-    for (i = 0; i < g_object_count && users < 4; i++) {
+    return o != NULL && o->found_name >= 0 ? text_get_by_id(o->found_name) : NULL;
+}
+
+static void users_find(void)
+{
+    int i;
+
+    s_user_count = 0;
+    for (i = 0; i < g_object_count && s_user_count < (int)(sizeof(s_users) / sizeof(s_users[0])); i++) {
         struct world_object *o = object_get(i);
 
         if (o != NULL && o->life == s_entry) {
-            size_t n = strlen(line);
-            const char *nm = o->found_name >= 0 ? text_get_by_id(o->found_name) : NULL;
-
-            snprintf(line + n, sizeof(line) - n, " o%d%s%s%s", i, nm != NULL ? "(" : "",
-                     nm != NULL ? nm : "", nm != NULL ? ")" : "");
-            users++;
+            s_users[s_user_count++] = i;
         }
     }
-    if (users == 0) {
-        strncat(line, " none", sizeof(line) - strlen(line) - 1);
+}
+
+static void script_row(int index, char *out, size_t size)
+{
+    int i, users = 0;
+
+    for (i = 0; i < g_object_count; i++) {
+        struct world_object *o = object_get(i);
+
+        users += o != NULL && o->life == index;
     }
-    ed_text(3, (s16)(top + 1), line, s_object >= 0 ? g_ed.accent : g_ed.white);
-    ed_list(0, (s16)(top + ed_line() + 2), (s16)(ed_width() - 1), bottom, s_line_count,
-            s_line, &s_first, row);
-    ed_bars(4, "L/R script  Up/Dn line  Enter next obj");
+    snprintf(out, size, "LIFE %3d  %s", index, users > 0 ? "in use" : "");
+}
+
+static void user_row(int index, char *out, size_t size)
+{
+    int k = s_users[index];
+    struct world_object *o = object_get(k);
+    const char *nm = object_name(k);
+
+    snprintf(out, size, "%c o%-3d room %-3d %s", k == s_object ? '>' : ' ', k,
+             o != NULL ? o->room : -1, nm != NULL ? nm : "");
+}
+
+static void life_draw(void)
+{
+    struct ed_box listing, scripts, users;
+    char line[160];
+    s16 y, split = (s16)(ed_top() + 320);
+    int entry = s_entry;
+
+    load();
+    ed_clear(g_ed.dim);
+    listing.x1 = 0;
+    listing.y1 = ed_top();
+    listing.x2 = (s16)(ed_width() - 1);
+    listing.y2 = (s16)(split - 1);
+    scripts.x1 = 0;
+    scripts.y1 = (s16)(split + 1);
+    scripts.x2 = 199;
+    scripts.y2 = ed_bottom();
+    users.x1 = 201;
+    users.y1 = scripts.y1;
+    users.x2 = listing.x2;
+    users.y2 = scripts.y2;
+
+    snprintf(line, sizeof(line), "LISTLIFE %d of %d, %d bytes, %d lines", s_entry, s_count, s_size,
+             s_line_count);
+    y = ed_panel(&listing, line);
+    ed_list(listing.x1, y, listing.x2, listing.y2, s_line_count, &s_line, &s_first, row);
+
+    y = ed_panel(&scripts, "Scripts");
+    if (ed_list(scripts.x1, y, scripts.x2, scripts.y2, s_count, &s_entry, &s_script_first,
+                script_row)) {
+        s_object = -1;
+    }
+
+    users_find();
+    y = ed_panel(&users, "Objects that run it");
+    if (ed_button((s16)(users.x2 - ed_text_width("Next in room") - 8), users.y1, "Next in room")) {
+        next_object();
+        ed_list_follow(&s_entry);
+    }
+    s_user_row = 0;
+    while (s_user_row < s_user_count && s_users[s_user_row] != s_object) {
+        s_user_row++;
+    }
+    if (ed_list(users.x1, (s16)(y + 3), users.x2, users.y2, s_user_count, &s_user_row,
+                &s_user_first, user_row)) {
+        s_object = s_users[s_user_row];
+    }
+    if (s_user_count == 0) {
+        ed_text((s16)(users.x1 + 4), (s16)(y + 4), "none", g_ed.grey);
+    }
+    if (s_entry != entry) {
+        s_user_first = 0;
+    }
+    ed_bars(4, "L/R script  Up/Dn line  Enter next object in the room");
 }
 
 const struct ed_viewer ed_view_life = {
