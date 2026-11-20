@@ -1202,15 +1202,90 @@ static int pack_numbered(const char *dir, const char *out_dir, const char *folde
     return ok;
 }
 
-static int pack_resources(const char *out_dir)
+/* font.png: 16 columns and 14 rows of glyphs, characters 32 to 255 in
+ * rows, a glyph's size the picture's over 16 and 14; lit where bright. */
+int project_font_load(const char *dir, u8 *cells, int *cw, int *ch)
+{
+    u32 size;
+    u8 *file = read_file(dir, "font.png", &size), *rgb;
+    const char *why;
+    int w, h, c, x, y;
+
+    if (file == NULL) {
+        kit_font_cells(cells);
+        *cw = *ch = 8;
+        return 0;
+    }
+    rgb = png_decode(file, size, &w, &h, &why);
+    free(file);
+    if (rgb == NULL) {
+        error(why, "font.png");
+        return -1;
+    }
+    *cw = w / 16;
+    *ch = h / 14;
+    if (*cw < 1 || *ch < 1 || *cw > PROJECT_GLYPH || *ch > PROJECT_GLYPH) {
+        free(rgb);
+        error("is not 16 x 14 glyphs of 1 to 16 pixels", "font.png");
+        return -1;
+    }
+    for (c = 0; c < KIT_FONT_CHARS; c++) {
+        for (y = 0; y < *ch; y++) {
+            for (x = 0; x < *cw; x++) {
+                const u8 *px = rgb + ((size_t)((c / 16) * *ch + y) * w + (size_t)((c % 16) * *cw + x)) * 3;
+
+                cells[(c * *ch + y) * *cw + x] = (u8)(px[0] + px[1] + px[2] > 3 * 127);
+            }
+        }
+    }
+    free(rgb);
+    return 1;
+}
+
+int project_font_save(const char *dir, const u8 *cells, int cw, int ch)
+{
+    int w = 16 * cw, h = 14 * ch, c, x, y;
+    u8 *rgb = calloc((size_t)w * h * 3, 1);
+    struct wbuf b;
+
+    if (rgb == NULL) {
+        error("out of memory", "font.png");
+        return 0;
+    }
+    for (c = 0; c < KIT_FONT_CHARS; c++) {
+        for (y = 0; y < ch; y++) {
+            for (x = 0; x < cw; x++) {
+                if (cells[(c * ch + y) * cw + x]) {
+                    memset(rgb + ((size_t)((c / 16) * ch + y) * w + (size_t)((c % 16) * cw + x)) * 3,
+                           255, 3);
+                }
+            }
+        }
+    }
+    wb_init(&b);
+    png_encode(&b, rgb, w, h);
+    free(rgb);
+    return write_buffer(dir, "font.png", &b);
+}
+
+static int pack_resources(const char *dir, const char *out_dir)
 {
     static struct wr_entry e[0x15];
+    static u8 cells[KIT_FONT_CHARS * PROJECT_GLYPH * PROJECT_GLYPH];
     struct wbuf font, file;
     static const u8 one = 0;
-    int i, ok;
+    int i, ok, cw, ch;
 
+    if (project_font_load(dir, cells, &cw, &ch) < 0) {
+        return 0;
+    }
     wb_init(&font);
-    kit_font(&font);
+    kit_font_build(&font, cells, cw, ch);
+    if (font.failed) {
+        error("has glyphs too wide to fit the font", "font.png");
+        wb_free(&font);
+        return 0;
+    }
     for (i = 0; i < 0x15; i++) {
         e[i].data = &one;               /* nothing yet: the interface's art */
         e[i].size = 1;
@@ -1282,7 +1357,7 @@ int project_pack(const char *dir)
         || !pack_numbered(dir, out_dir, "bodies", "body", "LISTBODY.PAK", NULL)
         || !pack_numbered(dir, out_dir, "anims", "anim", "LISTANIM.PAK", NULL)
         || !pack_numbered(dir, out_dir, "tracks", "track", "LISTTRAK.PAK", track_assemble)
-        || !pack_resources(out_dir)) {
+        || !pack_resources(dir, out_dir)) {
         return 0;
     }
     if ((texts = read_file(dir, "texts.txt", &size)) == NULL) {

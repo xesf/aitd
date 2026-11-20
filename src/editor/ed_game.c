@@ -673,6 +673,7 @@ static void restart(void)
     world_load_objects();
     world_reset_flags();
     text_table_load(text_pak_name(), 0);
+    engine_reload_font();
     g_new_floor = (s16)game_current()->start_floor;
     g_new_room = (s16)game_current()->start_room;
     s_selected = -1;

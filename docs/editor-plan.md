@@ -156,7 +156,9 @@ In this order:
 7. Tracks: a waypoint editor in the map panel. Done (M11): tracks have a
    text form that every track of the six games assembles back from, and
    the Tracks viewer edits it with the points on the floor map.
-8. Texts and fonts.
+8. Texts and fonts. Done (M12): a project's texts.txt in the Texts
+   viewer, and its font as font.png, drawn pixel by pixel in the Font
+   viewer and built into the game's 1 bit font.
 9. Sound and music: WAV import; music as MIDI through `midi_tsf.c`.
 10. Bodies and animations: mesh import, bone selection and keyframes in
     the model viewer.
@@ -188,4 +190,5 @@ game.
 | M9 (done) | The Objects viewer: every field, the name text, placing on the floor, saved to objects.txt and texts.txt |
 | M10 (done) | Life scripts as text in the editor, checked as they are typed, built and played |
 | M11 (done) | Tracks as text, checked against every shipped track, edited with their points on the floor |
-| M12 and later | The other authoring panels, in the Phase 4 order |
+| M12 (done) | A project's texts and its own font, edited and built into the game |
+| M13 and later | The other authoring panels, in the Phase 4 order |

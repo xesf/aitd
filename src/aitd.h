@@ -243,6 +243,8 @@ void hqr_set_file(struct hqr_resource *cache, const char *name);
 /* Drops what a cache holds, so the next hqr_get reads the container again
  * (the editor, after it builds a project). */
 void hqr_flush(struct hqr_resource *cache);
+/* Reads the font of ITD_RESS.PAK again (engine.c). */
+void engine_reload_font(void);
 struct hqr_resource *hqr_init_resource_raw(u32 byte_size, s16 entries); /* 0x41991a */
 void hqr_free_resource(struct hqr_resource *cache);
 

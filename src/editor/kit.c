@@ -27,19 +27,20 @@
 
 /* +0 first character, +2 height, +3 row stride, +6 big endian offset of
  * the character table; the bitmap at +8; a big endian word a character:
- * width << 12 | first bit. */
-void kit_font(struct wbuf *out)
+ * width << 12 | first bit. Each glyph is as wide as its last lit column. */
+void kit_font_build(struct wbuf *out, const u8 *cells, int cw, int ch)
 {
-    enum { FIRST = 32, COUNT = 95, HEIGHT = 8 };
+    enum { FIRST = 32, COUNT = KIT_FONT_CHARS };
     int width[COUNT], bit[COUNT], total = 0, stride, c, r, x;
     u8 *bitmap;
     size_t table;
 
+    cw = cw > 15 ? 15 : cw;     /* the width is four bits */
     for (c = 0; c < COUNT; c++) {
         width[c] = 0;
-        for (r = 0; r < HEIGHT; r++) {
-            for (x = 7; x >= 0; x--) {
-                if ((g_ed_font8[c][r] >> x) & 1) {
+        for (r = 0; r < ch; r++) {
+            for (x = cw - 1; x >= 0; x--) {
+                if (cells[(c * ch + r) * cw + x]) {
                     width[c] = width[c] > x + 1 ? width[c] : x + 1;
                     break;
                 }
@@ -48,16 +49,20 @@ void kit_font(struct wbuf *out)
         bit[c] = total;
         total += width[c];
     }
+    if (total > 4095) {         /* the first bit is twelve */
+        out->failed = 1;
+        return;
+    }
     stride = (total + 7) / 8;
-    bitmap = calloc((size_t)(stride * HEIGHT), 1);
+    bitmap = calloc((size_t)(stride * ch) + 1, 1);
     if (bitmap == NULL) {
         out->failed = 1;
         return;
     }
     for (c = 0; c < COUNT; c++) {
-        for (r = 0; r < HEIGHT; r++) {
+        for (r = 0; r < ch; r++) {
             for (x = 0; x < width[c]; x++) {
-                if ((g_ed_font8[c][r] >> x) & 1) {
+                if (cells[(c * ch + r) * cw + x]) {
                     int b = bit[c] + x;
 
                     bitmap[r * stride + (b >> 3)] |= (u8)(0x80 >> (b & 7));
@@ -65,20 +70,40 @@ void kit_font(struct wbuf *out)
             }
         }
     }
-    table = 8 + (size_t)stride * HEIGHT;
+    table = 8 + (size_t)stride * ch;
     wb_u8(out, FIRST);
     wb_u8(out, 0);
-    wb_u8(out, HEIGHT);
+    wb_u8(out, (u8)ch);
     wb_u8(out, stride < 256 ? (u8)stride : 0);
     wb_u16(out, (u16)stride);
     wb_u16_be(out, (u16)table);
-    wb_bytes(out, bitmap, (size_t)stride * HEIGHT);
-    for (c = FIRST; c < 256; c++) {      /* every character the text may hold */
-        int k = c - FIRST;
-
-        wb_u16_be(out, k < COUNT ? (u16)(width[k] << 12 | bit[k]) : 0);
+    wb_bytes(out, bitmap, (size_t)stride * ch);
+    for (c = 0; c < COUNT; c++) {
+        wb_u16_be(out, (u16)(width[c] << 12 | bit[c]));
     }
     free(bitmap);
+}
+
+void kit_font_cells(u8 *cells)
+{
+    int c, r, x;
+
+    memset(cells, 0, KIT_FONT_CHARS * 8 * 8);
+    for (c = 0; c < 95; c++) {          /* the editor's font has 32..126 */
+        for (r = 0; r < 8; r++) {
+            for (x = 0; x < 8; x++) {
+                cells[(c * 8 + r) * 8 + x] = (u8)((g_ed_font8[c][r] >> x) & 1);
+            }
+        }
+    }
+}
+
+void kit_font(struct wbuf *out)
+{
+    static u8 cells[KIT_FONT_CHARS * 8 * 8];
+
+    kit_font_cells(cells);
+    kit_font_build(out, cells, 8, 8);
 }
 
 /* ---- palette ------------------------------------------------------------- */

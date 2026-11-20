@@ -42,6 +42,7 @@ Change a file, then run `make play` again to see the change.
 | `floorNN.txt` | the rooms and cameras of floor `NN` |
 | `objects.txt` | the objects: the player, and later everything else |
 | `texts.txt` | the game's texts, one `@<id>:<text>` line each |
+| `font.png` | the game's font, when it has its own |
 | `life/NNN.life` | life script `NNN`, as text |
 | `tracks/NNN.track` | track `NNN`, the path an object walks, as text |
 | `backgrounds/NN_MM.png` | the background of camera `MM` of floor `NN`, when you have one |
@@ -219,6 +220,25 @@ to add a `GOTO` there, before the track's `END` or `REWIND`. **Delete
 point** removes the selected point's line. As objects keep their place
 in their track, **Build and play** after a track change starts the game
 again.
+
+## Texts and the font
+
+In a project, the editor's Texts tab lists `texts.txt`. Change the
+selected text in its field; **New text** adds one with the next free id,
+and **Delete** removes the selected one. The line under the field shows
+the text in the game's font.
+
+The game's font is the kit's 8 x 8 font until the project has
+`font.png`: 16 columns and 14 rows of glyphs, characters 32 to 255 in
+rows, a glyph's size the picture's width over 16 and height over 14,
+lit where a pixel is bright. Paint it in any program, or in the editor's
+Font tab: click a character in the grid, then click its pixels (a drag
+goes on setting or clearing them). **W** and **H** size every glyph, up
+to 15 by 16. A glyph is as wide as its last lit column, and an empty one
+is a space.
+
+The game reads its texts and its font when it starts, so **Build and
+play** after a change starts it again.
 
 ## Change scripts in the editor
 

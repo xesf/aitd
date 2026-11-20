@@ -136,6 +136,20 @@ static void load_font(void)
     }
 }
 
+/* Not in the original: reads the font again (the editor, after it builds
+ * a project with a new font). */
+void engine_reload_font(void)
+{
+    void *font = load_malloc_hqr(PAK_RESOURCES, game_current()->font_entry);
+
+    if (font == NULL) {
+        return;
+    }
+    font_set_data(font);
+    mem_free(g_font_data);
+    g_font_data = font;
+}
+
 /*
  * 0x40725b..0x4072cc
  *

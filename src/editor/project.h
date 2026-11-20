@@ -77,6 +77,14 @@ void project_object_default(struct world_object *o);
 int project_objects_load(const char *dir, struct world_object *objects, int max);
 int project_objects_save(const char *dir, const struct world_object *objects, int count);
 
+/* font.png, the project's font: glyphs of up to PROJECT_GLYPH pixels a
+ * side for characters 32 to 255, a byte a pixel (cells, glyph after
+ * glyph). Loading gives the kit's 8 x 8 font, and 0, when the project
+ * has none; -1 when it does not read. */
+enum { PROJECT_GLYPH = 16 };
+int project_font_load(const char *dir, u8 *cells, int *cw, int *ch);
+int project_font_save(const char *dir, const u8 *cells, int cw, int ch);
+
 /* texts.txt, as a text table (writer.h). */
 int project_texts_load(const char *dir, struct wr_text_table *table);
 int project_texts_save(const char *dir, const struct wr_text_table *table);

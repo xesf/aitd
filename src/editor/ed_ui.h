@@ -87,9 +87,19 @@ struct world_object *ed_objects(int *count);
 int ed_object_add(const struct world_object *like);
 void ed_objects_changed(void);
 struct wr_text_table *ed_texts(void);
+/* The project's font (font.png): glyphs of cw x ch, a byte a pixel, for
+ * characters 32 to 255; resizing keeps each glyph's top left. */
+u8 *ed_font(int *cw, int *ch);
+void ed_font_resize(int cw, int ch);
+void ed_font_changed(void);
 void ed_texts_changed(void);
 /* Save, Build and play and Revert buttons from x, y; the y under them. */
 s16 ed_floor_buttons(s16 x, s16 y);
+/* The texts and font viewers of a project (ed_ptext.c), on tab `tab`. */
+void ed_project_texts_draw(int tab);
+void ed_project_texts_key(int scancode);
+void ed_project_font_draw(int tab);
+void ed_project_font_key(int scancode);
 /* The life viewer of a project (ed_script.c): drawn on tab `tab`. */
 void ed_script_draw(int tab);
 void ed_script_key(int scancode);

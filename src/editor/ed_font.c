@@ -11,7 +11,9 @@
 #include "aitd.h"
 #include "font.h"
 #include "raster.h"
+#include "game.h"
 #include "editor/ed_ui.h"
+#include "editor/project.h"
 
 enum { FIRST = 32, LAST = 255, COLUMNS = 32, ZOOM = 9, CELL = 24 };
 
@@ -19,6 +21,10 @@ static int s_char = 'A';
 
 static void font_key(int sc)
 {
+    if (game_is_project() && project_dir() != NULL) {
+        ed_project_font_key(sc);
+        return;
+    }
     int c = s_char;
 
     switch (sc) {
@@ -53,6 +59,10 @@ static void enlarged(s16 left, s16 top)
 
 static void font_draw(void)
 {
+    if (game_is_project() && project_dir() != NULL) {
+        ed_project_font_draw(3);
+        return;
+    }
     struct ed_layout l;
     char line[64];
     s16 top, col, pitch, y;

@@ -15,7 +15,13 @@ enum {
     KIT_RAMP_BASE = 16
 };
 
-/* The 1 bit font (docs/formats.md, "Text and fonts"). */
+/* The 1 bit font (docs/formats.md, "Text and fonts") of characters 32 to
+ * 255: from glyphs of cw x ch pixels, a byte each (1 lit), glyph after
+ * glyph; or the kit's, the editor's 8 x 8 font. kit_font_cells gives the
+ * kit's glyphs (KIT_FONT_CHARS * 8 * 8 bytes). */
+enum { KIT_FONT_CHARS = 224 };
+void kit_font_build(struct wbuf *out, const u8 *cells, int cw, int ch);
+void kit_font_cells(u8 *cells);
 void kit_font(struct wbuf *out);
 /* 256 colours, 6 bit values. */
 void kit_palette(u8 *out);

@@ -19,7 +19,9 @@
 #include "pak.h"
 #include "subsystems.h"
 #include "text.h"
+#include "game.h"
 #include "editor/ed_ui.h"
+#include "editor/project.h"
 #include "editor/writer.h"
 
 static int s_selected;          /* a row of the filtered list */
@@ -91,6 +93,10 @@ static void row(int index, char *out, size_t size)
 
 static void text_key(int sc)
 {
+    if (game_is_project() && project_dir() != NULL) {
+        ed_project_texts_key(sc);
+        return;
+    }
     ed_list_key(sc, &s_selected, s_row_count, 10);
 }
 
@@ -219,6 +225,10 @@ static void save(int id, const char *text)
 
 static void text_draw(void)
 {
+    if (game_is_project() && project_dir() != NULL) {
+        ed_project_texts_draw(4);
+        return;
+    }
     struct ed_layout l;
     const struct text_record *r = NULL;
     char line[96];

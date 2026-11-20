@@ -52,6 +52,9 @@ in the `VERSION` file, and `aitd --version` prints it.
   and the editor's Tracks tab moves and adds their points on the floor.
   A new project's guard walks one. The kit's figure now walks towards -z,
   the engine's forward, so tracks steer it right.
+- A project's texts are edited in the Texts tab, and its font can be its
+  own: font.png, painted in any program or pixel by pixel in the Font
+  tab, built into the game's font.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

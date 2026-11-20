@@ -80,6 +80,7 @@ ENGINE_SRC := \
 	src/editor/ed_objects.c \
 	src/editor/ed_script.c \
 	src/editor/ed_tracks.c \
+	src/editor/ed_ptext.c \
 	src/platforms/common.c \
 	src/platforms/mixer.c
 

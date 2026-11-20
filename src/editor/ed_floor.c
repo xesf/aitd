@@ -17,6 +17,7 @@
 #include "editor/ed_ui.h"
 #include "editor/project.h"
 #include "editor/writer.h"
+#include "editor/kit.h"
 
 static struct project_floor *s_floor;
 static int s_number = -1;
@@ -31,6 +32,10 @@ static struct wr_text_table s_texts;
 static int s_texts_loaded;
 static int s_objects_dirty, s_texts_dirty;
 static int s_restart;           /* objects or texts saved: the game starts again */
+
+/* font.png, read when first asked for */
+static u8 *s_font;
+static int s_font_w, s_font_h, s_font_loaded, s_font_dirty;
 
 /* painted masks, read when first asked for */
 static u8 *s_bits[PROJECT_CAMERAS][PROJECT_MASKS];
@@ -61,6 +66,8 @@ static void load(void)
     drop_masks();
     s_object_count = -1;
     s_objects_dirty = 0;
+    s_font_loaded = 0;
+    s_font_dirty = 0;
     if (s_texts_loaded) {
         text_table_release(&s_texts);
         s_texts_loaded = 0;
@@ -170,6 +177,55 @@ struct wr_text_table *ed_texts(void)
     return &s_texts;
 }
 
+u8 *ed_font(int *cw, int *ch)
+{
+    if (ed_floor() == NULL) {
+        return NULL;
+    }
+    if (s_font == NULL
+        && (s_font = malloc(KIT_FONT_CHARS * PROJECT_GLYPH * PROJECT_GLYPH)) == NULL) {
+        return NULL;
+    }
+    if (!s_font_loaded) {
+        if (project_font_load(project_dir(), s_font, &s_font_w, &s_font_h) < 0) {
+            snprintf(s_status, sizeof(s_status), "%s", project_error());
+            return NULL;
+        }
+        s_font_loaded = 1;
+    }
+    *cw = s_font_w;
+    *ch = s_font_h;
+    return s_font;
+}
+
+void ed_font_resize(int cw, int ch)
+{
+    static u8 old[KIT_FONT_CHARS * PROJECT_GLYPH * PROJECT_GLYPH];
+    int c, x, y;
+
+    if (s_font == NULL || cw < 1 || ch < 1 || cw > 15 || ch > PROJECT_GLYPH) {
+        return;
+    }
+    memcpy(old, s_font, sizeof(old));
+    memset(s_font, 0, sizeof(old));
+    for (c = 0; c < KIT_FONT_CHARS; c++) {
+        for (y = 0; y < ch && y < s_font_h; y++) {
+            for (x = 0; x < cw && x < s_font_w; x++) {
+                s_font[(c * ch + y) * cw + x] = old[(c * s_font_h + y) * s_font_w + x];
+            }
+        }
+    }
+    s_font_w = cw;
+    s_font_h = ch;
+    ed_font_changed();
+}
+
+void ed_font_changed(void)
+{
+    s_font_dirty = 1;
+    s_dirty = 1;
+}
+
 void ed_texts_changed(void)
 {
     s_texts_dirty = 1;
@@ -269,6 +325,14 @@ int ed_floor_save(void)
             return 0;
         }
         s_objects_dirty = 0;
+        s_restart = 1;
+    }
+    if (s_font_dirty && s_font_loaded) {
+        if (!project_font_save(dir, s_font, s_font_w, s_font_h)) {
+            snprintf(s_status, sizeof(s_status), "Not saved: %s", project_error());
+            return 0;
+        }
+        s_font_dirty = 0;
         s_restart = 1;
     }
     if (s_texts_dirty && s_texts_loaded) {
