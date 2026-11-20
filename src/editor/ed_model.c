@@ -161,8 +161,9 @@ static void model_draw(void)
         if (distance > 30000) {
             distance = 30000;
         }
-        raster_set_clip(0, top, (s16)(g_screen_width - 1), bottom);
-        r3d_set_projection(SCALED(160), (s16)((top + 3 * ed_line() + bottom) / 2), 128, SCALED(300), SCALED(300));
+        raster_set_clip(0, top, (s16)(ed_width() - 1), bottom);
+        r3d_set_projection((s16)(ed_width() / 2), (s16)((top + 3 * ed_line() + bottom) / 2), 128,
+                           (s16)(ed_height() * 3 / 2), (s16)(ed_height() * 3 / 2));
         r3d_set_camera_target(0, cy, 0, s_alpha, s_beta, 0, (s16)distance);
         r3d_set_clip_y(10000);
         r3d_set_light_raw(light_dir, light_pos);

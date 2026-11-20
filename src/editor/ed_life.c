@@ -537,7 +537,7 @@ static void life_draw(void)
         strncat(line, " none", sizeof(line) - strlen(line) - 1);
     }
     ed_text(3, (s16)(top + 1), line, s_object >= 0 ? g_ed.accent : g_ed.white);
-    ed_list(0, (s16)(top + ed_line() + 2), (s16)(g_screen_width - 1), bottom, s_line_count,
+    ed_list(0, (s16)(top + ed_line() + 2), (s16)(ed_width() - 1), bottom, s_line_count,
             s_line, &s_first, row);
     ed_bars(4, "L/R script  Up/Dn line  Enter next obj");
 }

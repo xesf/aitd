@@ -91,10 +91,22 @@ static void switch_to(int viewer)
     }
 }
 
+/* The editor's own screen, when the host can show it (ed_ui.h). */
+static u8 *open_screen(void)
+{
+    u8 *canvas = calloc((size_t)ED_WIDTH * ED_HEIGHT, 1);
+
+    if (canvas != NULL && !platform_video_set_mode(ED_WIDTH, ED_HEIGHT)) {
+        free(canvas);
+        canvas = NULL;
+    }
+    return canvas;
+}
+
 void editor_run(void)
 {
     u8 *target = presented_buffer();
-    u8 *screen;
+    u8 *screen, *canvas;
     u8 palette[AITD_PALETTE_BYTES];
     struct raster_state raster = g_raster;
     struct r3d_view view;
@@ -108,11 +120,15 @@ void editor_run(void)
     memcpy(g_ed_game_palette, palette, sizeof(palette));
     r3d_view_save(&view);
     ticks_freeze();
-    if (g_raster.width == 0) {
+    /* The viewers draw on the 640 x 480 screen, or on the game's where the
+     * host cannot change the frame size. Either way g_raster is the
+     * editor's until it closes. */
+    canvas = open_screen();
+    if (canvas != NULL) {
+        raster_init(canvas, ED_WIDTH, ED_HEIGHT);
+    } else {
         raster_init(target, g_screen_width, g_screen_height);
     }
-    raster_push_target(target);
-    raster_reset_clip();
     wait_released();
 
     ed_use_palette(g_ed_game_palette);
@@ -123,6 +139,11 @@ void editor_run(void)
         int sc;
 
         s_viewers[s_current]->draw();
+        if (canvas != NULL) {
+            platform_video_present(canvas, ED_WIDTH, ED_HEIGHT);
+        }
+        /* The poll also presents the game's buffer; the host ignores it
+         * while the frame is the editor's size. */
         input_poll();
         sc = next_key();
         if (sc == SC_EDITOR || sc == SC_ESC) {
@@ -136,12 +157,20 @@ void editor_run(void)
         }
         platform_delay(10);
     }
+    /* AITD_EDITOR_CAPTURE=<path>: a PPM of the editor's last frame, for
+     * unattended runs that open it with the scripted F10 (AITD_INPUT f). */
+    if (getenv("AITD_EDITOR_CAPTURE") != NULL) {
+        platform_video_capture(getenv("AITD_EDITOR_CAPTURE"));
+    }
     if (s_viewers[s_current]->close != NULL) {
         s_viewers[s_current]->close();
     }
     wait_released();
 
-    raster_pop_target();
+    if (canvas != NULL) {
+        platform_video_set_mode(g_screen_width, g_screen_height);
+        free(canvas);
+    }
     g_raster = raster;
     r3d_view_restore(&view);
     memcpy(target, screen, SCREEN_PIXELS);

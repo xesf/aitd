@@ -57,6 +57,12 @@ extern u8 g_ed_game_palette[AITD_PALETTE_BYTES];
 /* Sets the palette on screen and picks the editor's colours from it. */
 void ed_use_palette(const u8 *palette);
 
+/* The editor's screen: 640 x 480 on hosts that can show it
+ * (platform_video_set_mode), else the game's own size. */
+enum { ED_WIDTH = 640, ED_HEIGHT = 480 };
+s16 ed_width(void);
+s16 ed_height(void);
+
 /* The top bar (title and viewers, the current one lit) and the bottom
  * bar (the viewer's help); the space between is ed_top()..ed_bottom(). */
 void ed_bars(int current, const char *help);
@@ -65,6 +71,8 @@ s16 ed_bottom(void);
 s16 ed_line(void);              /* height of a line of text */
 
 void ed_clear(u8 colour);
+/* Copies a width x height picture to x, y, cut to the screen. */
+void ed_blit(s16 x, s16 y, const u8 *pixels, s16 width, s16 height);
 void ed_rect(s16 x1, s16 y1, s16 x2, s16 y2, u8 colour);
 /* The editor's 8 x 8 font (ed_font8.c): characters 32..126. */
 extern const u8 g_ed_font8[95][8];

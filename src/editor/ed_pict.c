@@ -92,7 +92,7 @@ static void pict_key(int sc)
 static void swatches(void)
 {
     s16 top = (s16)(ed_top() + ed_line() + 2), size = (s16)((ed_bottom() - top) / 16);
-    s16 left = (s16)((g_screen_width - size * 16) / 2);
+    s16 left = (s16)((ed_width() - size * 16) / 2);
     int i;
 
     for (i = 0; i < 256; i++) {
@@ -108,7 +108,11 @@ static void pict_draw(void)
 
     load();
     if (s_is_picture) {
-        memcpy(g_raster.target, s_pixels, SCREEN_PIXELS);
+        if (ed_width() != g_screen_width || ed_height() != g_screen_height) {
+            ed_clear(g_ed.black);
+        }
+        ed_blit((s16)((ed_width() - g_screen_width) / 2), (s16)((ed_height() - g_screen_height) / 2),
+                s_pixels, (s16)g_screen_width, (s16)g_screen_height);
     } else {
         ed_clear(g_ed.black);
         if (s_size == AITD_PALETTE_BYTES) {

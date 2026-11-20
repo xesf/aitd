@@ -1,9 +1,10 @@
 /*
  * ed_ui.c - drawing for the editor's viewers.
  *
- * Everything goes into the raster target the editor set up (the buffer the
- * input poll puts on the window), in an 8 x 8 font (ed_font8.c) that
- * leaves room on a 320 x 200 screen; text from the game itself can use
+ * Everything goes into the raster target the editor set up: its own
+ * 640 x 480 screen, or on hosts that cannot show one, the buffer the input
+ * poll puts on the window. The editor writes in an 8 x 8 font
+ * (ed_font8.c) that leaves room even at 320 x 200; text from the game itself can use
  * the title's own font (ed_text_game). The palette is
  * whatever the viewer shows (a picture's, the game's), so the editor's
  * colours are the entries of that palette nearest to black, white, greys,
@@ -60,6 +61,16 @@ void ed_use_palette(const u8 *palette)
     g_ed.select = nearest(palette, 40, 70, 160);
 }
 
+s16 ed_width(void)
+{
+    return g_raster.width;
+}
+
+s16 ed_height(void)
+{
+    return g_raster.height;
+}
+
 s16 ed_line(void)
 {
     return 10;
@@ -72,13 +83,30 @@ s16 ed_top(void)
 
 s16 ed_bottom(void)
 {
-    return (s16)(g_screen_height - ed_line() - 2);
+    return (s16)(ed_height() - ed_line() - 2);
 }
 
 void ed_clear(u8 colour)
 {
     raster_reset_clip();
-    memset(g_raster.target, colour, SCREEN_PIXELS);
+    memset(g_raster.target, colour, (size_t)g_raster.pitch * (size_t)g_raster.height);
+}
+
+void ed_blit(s16 x, s16 y, const u8 *pixels, s16 width, s16 height)
+{
+    int row, x0 = x < 0 ? -x : 0, x1 = x + width > g_raster.width ? g_raster.width - x : width;
+
+    if (x1 <= x0) {
+        return;
+    }
+    for (row = 0; row < height; row++) {
+        int py = y + row;
+
+        if (py >= 0 && py < g_raster.height) {
+            memcpy(g_raster.target + (size_t)py * g_raster.pitch + x + x0,
+                   pixels + (size_t)row * width + x0, (size_t)(x1 - x0));
+        }
+    }
 }
 
 void ed_rect(s16 x1, s16 y1, s16 x2, s16 y2, u8 colour)
@@ -145,7 +173,7 @@ void ed_bars(int current, const char *help)
     int i;
 
     raster_reset_clip();
-    ed_rect(0, 0, (s16)(g_screen_width - 1), (s16)(ed_line() - 1), g_ed.dim);
+    ed_rect(0, 0, (s16)(ed_width() - 1), (s16)(ed_line() - 1), g_ed.dim);
     for (i = 0; i < g_ed_viewer_count; i++) {
         char label[32];
 
@@ -157,7 +185,7 @@ void ed_bars(int current, const char *help)
         ed_text(x, 1, label, i == current ? g_ed.accent : g_ed.white);
         x = (s16)(x + ed_text_width(label) + 6);
     }
-    ed_rect(0, (s16)(ed_bottom() + 1), (s16)(g_screen_width - 1), (s16)(g_screen_height - 1),
+    ed_rect(0, (s16)(ed_bottom() + 1), (s16)(ed_width() - 1), (s16)(ed_height() - 1),
             g_ed.dim);
     ed_text(4, (s16)(ed_bottom() + 2), help, g_ed.white);
 }

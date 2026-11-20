@@ -29,7 +29,7 @@ enum platform_event_kind {
 struct platform_event {
     enum platform_event_kind kind;
     int code;   /* PC set 1 scancode (extended keys | 0x80), or button index */
-    int x, y;   /* mouse position, native 320x200 space */
+    int x, y;   /* mouse position in frame pixels (platform_video_set_mode) */
 };
 
 /* Reads aitd.env from the program's folder into the environment, for hosts
@@ -41,6 +41,12 @@ void platform_early_init(void);
  * CreateWindowExA and installed the paint callback set at 0x41e64e. */
 int platform_video_init(const char *title, int width, int height);
 void platform_video_shutdown(void);
+
+/* Changes the size of the frame that platform_video_present takes. The
+ * window keeps its size and shows the new frame stretched to fill it.
+ * Returns 0, with the frame unchanged, on hosts that cannot do it. The
+ * editor uses it for its 640 x 480 screen. */
+int platform_video_set_mode(int width, int height);
 
 /* Uploads an 8bpp indexed surface. The original blitted g_blit_source
  * (0x444858) using g_blit_width/g_blit_height (0x444854/0x444856). */

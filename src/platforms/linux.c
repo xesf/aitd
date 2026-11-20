@@ -244,6 +244,24 @@ int platform_video_init(const char *title, int width, int height)
     return 1;
 }
 
+int platform_video_set_mode(int width, int height)
+{
+    u8 *frame;
+
+    if (width <= 0 || height <= 0) {
+        return 0;
+    }
+    frame = calloc((size_t)width * height, 1);
+    if (frame == NULL) {
+        return 0;
+    }
+    free(s_frame);
+    s_frame = frame;
+    s_width = width;
+    s_height = height;
+    return 1;
+}
+
 void platform_video_shutdown(void)
 {
     if (s_display != NULL) {

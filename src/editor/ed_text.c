@@ -83,15 +83,15 @@ static void text_draw(void)
     if (s_selected >= count) {
         s_selected = count > 0 ? count - 1 : 0;
     }
-    ed_list(0, top, (s16)(g_screen_width - 1), (s16)(split - 1), count, s_selected, &s_first, row);
-    ed_rect(0, split, (s16)(g_screen_width - 1), split, g_ed.grey);
+    ed_list(0, top, (s16)(ed_width() - 1), (s16)(split - 1), count, s_selected, &s_first, row);
+    ed_rect(0, split, (s16)(ed_width() - 1), split, g_ed.grey);
     r = text_record_at(s_selected);
     if (r != NULL) {
         snprintf(line, sizeof(line), "record %d/%d  id %d  width %d", s_selected, count,
                  r->id, r->width);
         ed_text(3, (s16)(split + 2), line, g_ed.accent);
         if (r->text != NULL) {
-            wrapped(3, (s16)(split + 2 + ed_line()), (s16)(g_screen_width - 6), bottom, r->text);
+            wrapped(3, (s16)(split + 2 + ed_line()), (s16)(ed_width() - 6), bottom, r->text);
         }
     }
     ed_bars(3, "Up/Dn PgUp/PgDn record  Tab next");

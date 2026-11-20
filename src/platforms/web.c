@@ -106,6 +106,36 @@ int platform_video_init(const char *title, int width, int height)
     return 1;
 }
 
+int platform_video_set_mode(int width, int height)
+{
+    u8 *frame;
+    u32 *rgba;
+
+    if (width <= 0 || height <= 0) {
+        return 0;
+    }
+    frame = calloc((size_t)width * height, 1);
+    rgba = calloc((size_t)width * height, 4);
+    if (frame == NULL || rgba == NULL) {
+        free(frame);
+        free(rgba);
+        return 0;
+    }
+    free(s_frame);
+    free(s_rgba);
+    s_frame = frame;
+    s_rgba = rgba;
+    s_width = width;
+    s_height = height;
+    EM_ASM({
+        var canvas = document.getElementById('canvas');
+        canvas.width = $0;
+        canvas.height = $1;
+        Module.aitdImage = Module.aitdContext.createImageData($0, $1);
+    }, width, height);
+    return 1;
+}
+
 void platform_video_shutdown(void)
 {
     free(s_frame);

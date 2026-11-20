@@ -425,6 +425,37 @@ int platform_video_init(const char *title, int width, int height)
     }
 }
 
+int platform_video_set_mode(int width, int height)
+{
+    u8 *pixels;
+    CGDataProviderRef provider;
+
+    if (width <= 0 || height <= 0) {
+        return 0;
+    }
+    if (width == s_width && height == s_height) {
+        return 1;
+    }
+    pixels = calloc((size_t)width * (size_t)height, 1);
+    if (pixels == NULL) {
+        return 0;
+    }
+    provider = CGDataProviderCreateWithData(NULL, pixels, (size_t)width * (size_t)height, NULL);
+    if (provider == NULL) {
+        free(pixels);
+        return 0;
+    }
+    if (s_provider != NULL) {
+        CGDataProviderRelease(s_provider);
+    }
+    free(s_pixels);
+    s_pixels = pixels;
+    s_provider = provider;
+    s_width = width;
+    s_height = height;
+    return 1;
+}
+
 void platform_video_shutdown(void)
 {
     @autoreleasepool {

@@ -52,7 +52,7 @@ static void enlarged(s16 left, s16 top)
 
 static void font_draw(void)
 {
-    s16 panel = (s16)(g_screen_width - CELL * ZOOM - 6);
+    s16 panel = (s16)(ed_width() - CELL * ZOOM - 6);
     s16 top = (s16)(ed_top() + 4), pitch = (s16)(ed_line_game() + 1);
     s16 col = (s16)((panel - 10) / COLUMNS);
     char line[64];

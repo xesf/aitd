@@ -419,6 +419,14 @@ int platform_video_init(const char *title, int width, int height)
     return 1;
 }
 
+/* The frame keeps the game's size here; the editor stays at that size. */
+int platform_video_set_mode(int width, int height)
+{
+    (void)width;
+    (void)height;
+    return 0;
+}
+
 void platform_video_shutdown(void)
 {
 }
