@@ -340,8 +340,14 @@ int harness_run(int argc, char **argv)
         char *text;
 
         engine_init();
-        script = pak_load("LISTLIFE.PAK", env != NULL ? atoi(env) : 0, &size);
-        text = script != NULL ? life_disassemble(script, size) : NULL;
+        if (getenv("AITD_TRACK") != NULL) {
+            /* AITD_TRACK=<n>: track n of LISTTRAK.PAK instead */
+            script = pak_load("LISTTRAK.PAK", atoi(getenv("AITD_TRACK")), &size);
+            text = script != NULL ? track_disassemble(script, size) : NULL;
+        } else {
+            script = pak_load("LISTLIFE.PAK", env != NULL ? atoi(env) : 0, &size);
+            text = script != NULL ? life_disassemble(script, size) : NULL;
+        }
         if (text != NULL) {
             fputs(text, stdout);
         }

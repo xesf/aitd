@@ -43,6 +43,7 @@ Change a file, then run `make play` again to see the change.
 | `objects.txt` | the objects: the player, and later everything else |
 | `texts.txt` | the game's texts, one `@<id>:<text>` line each |
 | `life/NNN.life` | life script `NNN`, as text |
+| `tracks/NNN.track` | track `NNN`, the path an object walks, as text |
 | `backgrounds/NN_MM.png` | the background of camera `MM` of floor `NN`, when you have one |
 | `bodies/NNN.body` | body `NNN` (3D model), in the engine's format |
 | `anims/NNN.anim` | animation `NNN`, in the engine's format |
@@ -180,6 +181,45 @@ change to objects or texts starts the game again from its start room.
 The editor writes `objects.txt` and `texts.txt` again when it saves,
 without their comments.
 
+### Tracks
+
+An object with `track_mode=3` walks track `track_number`, a list of
+commands, one a line:
+
+```
+GOTO 0 -2200 2200
+GOTO 0 1150 2200
+REWIND
+```
+
+`GOTO <room> <x> <z>` walks to a point of a room, `REWIND` starts the
+track again and `END` stops. The others (`WARP`, `GOTO_Y`, `ROTATE`,
+`MARK`, `STOP`, `ANGLES`, ...) are in `src/editor/track_text.c`. The
+object's life script runs `DO_MOVE`, which follows the track, and plays
+a walking animation, which carries the object forward. The kit's guard,
+object 2, does that with `life/001.life`.
+
+The engine's forward is -z: an object with beta 0 faces -z. It turns
+towards each point, but a point exactly behind it does not turn it, so
+start an object facing its first point.
+
+To see how the original games write a track:
+
+```sh
+AITD_DATA_DIR=data/INDARK3 AITD_TRACK=5 ./aitd --stage=life-text
+```
+
+## Change tracks in the editor
+
+The Tracks tab lists the project's tracks and the objects that walk
+each. The text of the selected one is on the right, checked as you type,
+and under it the floor the game is on shows the track's points joined in
+their order. Drag a point to move it. With **Add** on, click the floor
+to add a `GOTO` there, before the track's `END` or `REWIND`. **Delete
+point** removes the selected point's line. As objects keep their place
+in their track, **Build and play** after a track change starts the game
+again.
+
 ## Change scripts in the editor
 
 In a project, the editor's Life tab shows the project's scripts and the
@@ -232,7 +272,6 @@ writes.
   engine's format by hand.
 - The interface's art: the in-game menu (Escape) and the inventory show an
   empty screen.
-- Music, sound, a title menu, and tracks (`LISTTRAK.PAK` has one empty
-  entry).
+- Music, sound and a title menu.
 
 The editor's later milestones add these (`docs/editor-plan.md`).

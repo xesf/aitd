@@ -17,6 +17,7 @@
  *   objects.txt     object <n> field=value ...     (OBJETS.ITD's fields)
  *   texts.txt       @<id>:<text> lines
  *   life/NNN.life   life script NNN as text (life_text.c)
+ *   tracks/NNN.track  track NNN as text (track_text.c)
  *   bodies/NNN.body, anims/NNN.anim  bodies and animations as the engine
  *                   reads them (the kit makes the first ones)
  *
@@ -162,6 +163,8 @@ int project_new(const char *dir)
     platform_make_dir(sub);
     path_of(sub, sizeof(sub), dir, "anims");
     platform_make_dir(sub);
+    path_of(sub, sizeof(sub), dir, "tracks");
+    platform_make_dir(sub);
 
     if (!write_text(dir, "project.ini",
                     "; A game made with the engine (docs/editor-plan.md)\n"
@@ -193,11 +196,28 @@ int project_new(const char *dir)
                     "; object <n> field=value ...; fields not given are -1 or 0.\n"
                     "; Object 1 is the player.\n"
                     "object 1 body=0 flags=0x41 zv_type=2 floor=0 room=0 x=0 y=0 z=0 beta=0 "
-                    "life=0 life_mode=1 anim=0 anim_type=1 track_mode=1\n")) {
+                    "life=0 life_mode=1 anim=0 anim_type=1 track_mode=1\n"
+                    "; Object 2 walks track 0 round the room. It starts facing its\n"
+                    "; first point: a point straight behind does not turn it.\n"
+                    "object 2 body=0 flags=0x41 zv_type=2 floor=0 room=0 x=-2200 y=0 z=-2200 beta=512 "
+                    "life=1 life_mode=1 anim=1 anim_type=1 track_mode=3 track_number=0\n")) {
         return 0;
     }
     if (!write_text(dir, "texts.txt", "@1:New Game\r\n")
-        || !write_text(dir, "life/000.life", s_player_life)) {
+        || !write_text(dir, "life/000.life", s_player_life)
+        || !write_text(dir, "life/001.life",
+                       "; A guard: DO_MOVE follows its track (track_mode 3), the walk\n"
+                       "; animation carries it forward.\n"
+                       "DO_MOVE\n"
+                       "ANIM_REPEAT 1\n"
+                       "END\n")
+        || !write_text(dir, "tracks/000.track",
+                       "; Round the room, past the crate. GOTO <room> <x> <z>\n"
+                       "GOTO 0 -2200 2200\n"
+                       "GOTO 0 2200 2200\n"
+                       "GOTO 0 2200 -2200\n"
+                       "GOTO 0 -2200 -2200\n"
+                       "REWIND\n")) {
         return 0;
     }
     wb_init(&b);
@@ -1121,8 +1141,10 @@ static int pack_objects(const char *dir, const char *out_dir)
 }
 
 /* Every <folder>/NNN.<ext> as entry NNN of a container. */
+typedef int (*assembler)(const char *text, struct wbuf *out, char *error, size_t error_size);
+
 static int pack_numbered(const char *dir, const char *out_dir, const char *folder,
-                         const char *ext, const char *pak, int life)
+                         const char *ext, const char *pak, assembler assemble)
 {
     static u8 *data[MAX_ENTRIES];
     static struct wr_entry e[MAX_ENTRIES];
@@ -1141,12 +1163,12 @@ static int pack_numbered(const char *dir, const char *out_dir, const char *folde
         }
         missing = 0;
         count = i + 1;
-        if (life) {
+        if (assemble != NULL) {
             struct wbuf b;
             char why[128];
 
             wb_init(&b);
-            if (!life_assemble((const char *)data[i], &b, why, sizeof(why))) {
+            if (!assemble((const char *)data[i], &b, why, sizeof(why))) {
                 snprintf(s_error, sizeof(s_error), "%s: %s", name, why);
                 wb_free(&b);
                 ok = 0;
@@ -1256,10 +1278,10 @@ int project_pack(const char *dir)
         return 0;
     }
     if (!pack_objects(dir, out_dir)
-        || !pack_numbered(dir, out_dir, "life", "life", "LISTLIFE.PAK", 1)
-        || !pack_numbered(dir, out_dir, "bodies", "body", "LISTBODY.PAK", 0)
-        || !pack_numbered(dir, out_dir, "anims", "anim", "LISTANIM.PAK", 0)
-        || !pack_numbered(dir, out_dir, "tracks", "track", "LISTTRAK.PAK", 0)
+        || !pack_numbered(dir, out_dir, "life", "life", "LISTLIFE.PAK", life_assemble)
+        || !pack_numbered(dir, out_dir, "bodies", "body", "LISTBODY.PAK", NULL)
+        || !pack_numbered(dir, out_dir, "anims", "anim", "LISTANIM.PAK", NULL)
+        || !pack_numbered(dir, out_dir, "tracks", "track", "LISTTRAK.PAK", track_assemble)
         || !pack_resources(out_dir)) {
         return 0;
     }

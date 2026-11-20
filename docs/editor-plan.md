@@ -153,7 +153,9 @@ In this order:
    `ed_life_check` validates the result. Done (M10) for projects: the
    text of life/NNN.life, assembled as it is typed, saved, built, and
    read again by the running game.
-7. Tracks: a waypoint editor in the map panel.
+7. Tracks: a waypoint editor in the map panel. Done (M11): tracks have a
+   text form that every track of the six games assembles back from, and
+   the Tracks viewer edits it with the points on the floor map.
 8. Texts and fonts.
 9. Sound and music: WAV import; music as MIDI through `midi_tsf.c`.
 10. Bodies and animations: mesh import, bone selection and keyframes in
@@ -185,4 +187,5 @@ game.
 | M8 (done) | Painted masks tied to zones, for what a picture shows that the boxes do not hide |
 | M9 (done) | The Objects viewer: every field, the name text, placing on the floor, saved to objects.txt and texts.txt |
 | M10 (done) | Life scripts as text in the editor, checked as they are typed, built and played |
-| M11 and later | The other authoring panels, in the Phase 4 order |
+| M11 (done) | Tracks as text, checked against every shipped track, edited with their points on the floor |
+| M12 and later | The other authoring panels, in the Phase 4 order |

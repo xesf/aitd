@@ -48,6 +48,10 @@ in the `VERSION` file, and `aitd --version` prints it.
   tabs show names only, to fit them all.
 - In a project, the editor's Life tab edits the life scripts as text,
   checks each change, and builds them into the running game.
+- Tracks have a text form, checked against every track of the six games,
+  and the editor's Tracks tab moves and adds their points on the floor.
+  A new project's guard walks one. The kit's figure now walks towards -z,
+  the engine's forward, so tracks steer it right.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

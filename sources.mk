@@ -63,6 +63,7 @@ ENGINE_SRC := \
 	src/editor/ed_life.c \
 	src/editor/life_ops.c \
 	src/editor/life_text.c \
+	src/editor/track_text.c \
 	src/editor/wr_core.c \
 	src/editor/wr_world.c \
 	src/editor/wr_text.c \
@@ -78,6 +79,7 @@ ENGINE_SRC := \
 	src/editor/ed_masks.c \
 	src/editor/ed_objects.c \
 	src/editor/ed_script.c \
+	src/editor/ed_tracks.c \
 	src/platforms/common.c \
 	src/platforms/mixer.c
 

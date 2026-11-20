@@ -275,7 +275,9 @@ void kit_anim_stand(struct wbuf *out)
     frame(out, 60, 0, breathe);
 }
 
-/* Four steps; a step is `stride` units, negative to walk backwards. */
+/* Four steps; a step is `stride` units, negative to walk backwards. The
+ * engine's forward is -z: its turning (turn_towards in actor.c) takes a
+ * figure at beta 0 to face -z, so a step forward is a negative z. */
 void kit_anim_walk(struct wbuf *out, int stride)
 {
     s16 pose[4][BONES][3];
@@ -293,7 +295,7 @@ void kit_anim_walk(struct wbuf *out, int stride)
     wb_u16(out, 4);
     wb_u16(out, BONES);
     for (f = 0; f < 4; f++) {
-        frame(out, 9, stride / 4, (const s16 (*)[3])pose[f]);
+        frame(out, 9, -stride / 4, (const s16 (*)[3])pose[f]);
     }
 }
 

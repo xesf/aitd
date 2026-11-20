@@ -19,7 +19,7 @@ enum {
 void kit_font(struct wbuf *out);
 /* 256 colours, 6 bit values. */
 void kit_palette(u8 *out);
-/* A figure on seven bones, its feet at the origin, facing +z. */
+/* A figure on seven bones, its feet at the origin, facing -z. */
 void kit_body(struct wbuf *out);
 void kit_anim_stand(struct wbuf *out);
 /* A walk of four frames; `stride` units a cycle, negative backwards. */

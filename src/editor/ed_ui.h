@@ -40,6 +40,7 @@ extern const struct ed_viewer ed_view_rooms;
 extern const struct ed_viewer ed_view_cameras;
 extern const struct ed_viewer ed_view_masks;
 extern const struct ed_viewer ed_view_objects;
+extern const struct ed_viewer ed_view_tracks;
 extern const struct ed_viewer ed_view_pictures;
 extern const struct ed_viewer ed_view_models;
 extern const struct ed_viewer ed_view_fonts;
@@ -68,6 +69,9 @@ int ed_floor_dirty(void);
 const char *ed_floor_status(void);
 int ed_floor_save(void);
 void ed_floor_build_and_play(void);
+/* Makes the next Build and play start the game again (after a change the
+ * game reads only when it starts, such as a track). */
+void ed_floor_restart_next(void);
 void ed_floor_revert(void);
 /* The bitmap of mask k of camera c (64000 bytes, 1 where it covers),
  * read when first asked for; changed bitmaps are written by

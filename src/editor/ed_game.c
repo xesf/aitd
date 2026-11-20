@@ -680,7 +680,8 @@ static void restart(void)
 
 void ed_game_reload(int restart_game)
 {
-    hqr_flush(g_cache_life);    /* the scripts may have changed too */
+    hqr_flush(g_cache_life);    /* the scripts and tracks may have changed too */
+    hqr_flush(g_cache_trak);
     g_change_floor = 1;
     g_new_floor = g_cur_floor;
     g_new_room = g_cur_room;

@@ -284,6 +284,11 @@ int ed_floor_save(void)
     return 1;
 }
 
+void ed_floor_restart_next(void)
+{
+    s_restart = 1;
+}
+
 void ed_floor_build_and_play(void)
 {
     if (!ed_floor_save()) {

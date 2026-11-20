@@ -392,6 +392,44 @@ static void floors(struct tally *rooms, struct tally *cameras, struct tally *blo
 }
 
 static int s_raw_scripts;       /* scripts listed in part as WORDS */
+static int s_raw_tracks;
+
+static void tracks(struct tally *t)
+{
+    u8 **e = NULL;
+    u32 *sizes = NULL;
+    int n = entries_of("LISTTRAK.PAK", &e, &sizes), i;
+
+    for (i = 0; i < n; i++) {
+        char *text = e[i] != NULL ? track_disassemble(e[i], sizes[i]) : NULL;
+        char what[64], error[128];
+        struct wbuf b;
+
+        wb_init(&b);
+        /* words after the last END or REWIND are leftovers nothing reads;
+         * anywhere else they would be commands not understood */
+        if (text != NULL && strstr(text, "WORDS") != NULL
+            && strstr(text, "END\nWORDS") == NULL && strstr(text, "REWIND\nWORDS") == NULL) {
+            s_raw_tracks++;
+            if (getenv("AITD_TRACE") != NULL) {
+                printf("  track %d listed in part as WORDS\n", i);
+            }
+        }
+        if (text != NULL) {
+            if (!track_assemble(text, &b, error, sizeof(error))) {
+                printf("  track %d: %s\n", i, error);
+                b.failed = 1;
+            }
+        } else if (sizes[i] > 0) {
+            b.failed = 1;
+        }
+        snprintf(what, sizeof(what), "LISTTRAK entry %d", i);
+        check(t, what, e[i], sizes[i], &b);
+        free(text);
+        wb_free(&b);
+    }
+    entries_free(e, sizes, n);
+}
 
 static void life(struct tally *t)
 {
@@ -435,7 +473,7 @@ int roundtrip_check(void)
     struct tally pak = { "containers", 0, 0, 0 }, plain = { "files", 0, 0, 0 };
     struct tally text = { "texts", 0, 0, 0 }, rooms = { "rooms", 0, 0, 0 };
     struct tally cameras = { "cameras", 0, 0, 0 }, blobs = { "blobs", 0, 0, 0 };
-    struct tally scripts = { "life", 0, 0, 0 };
+    struct tally scripts = { "life", 0, 0, 0 }, trak = { "tracks", 0, 0, 0 };
     size_t i;
 
     printf("roundtrip: %s\n", game_current()->name);
@@ -447,6 +485,7 @@ int roundtrip_check(void)
     texts(&text);
     floors(&rooms, &cameras, &blobs);
     life(&scripts);
+    tracks(&trak);
 
     report(&pak);
     report(&plain);
@@ -455,6 +494,9 @@ int roundtrip_check(void)
     report(&cameras);
     report(&blobs);
     report(&scripts);
+    report(&trak);
     printf("roundtrip life scripts listed in part as WORDS: %d\n", s_raw_scripts);
-    return pak.bad + plain.bad + text.bad + rooms.bad + cameras.bad + blobs.bad + scripts.bad;
+    printf("roundtrip tracks with words not understood before their end: %d\n", s_raw_tracks);
+    return pak.bad + plain.bad + text.bad + rooms.bad + cameras.bad + blobs.bad + scripts.bad
+         + trak.bad;
 }

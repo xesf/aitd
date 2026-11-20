@@ -166,6 +166,13 @@ char *life_disassemble(const u8 *script, u32 size);
  * in `error`, when it cannot. */
 int life_assemble(const char *text, struct wbuf *out, char *error, size_t error_size);
 
+/* ---- tracks (track_text.c) ----------------------------------------------- */
+
+/* A track as text, one command a line (GOTO <room> <x> <z>, END, ...);
+ * every word is in it: track_assemble gives back the same bytes. */
+char *track_disassemble(const u8 *track, u32 size);
+int track_assemble(const char *text, struct wbuf *out, char *error, size_t error_size);
+
 /* ---- the check (roundtrip.c) ------------------------------------------- */
 
 /* Reads, writes back and compares every file of the title in play that a

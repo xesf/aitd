@@ -517,6 +517,19 @@ void game_scene_loop(s16 flag)
                     p->room_x, p->room_y, p->room_z, p->step_x, p->step_z, p->beta,
                     (int)g_key_dir_flags, g_cur_camera, g_cur_room, p->anim_action_type, g_in_hand[g_inventory_index], p->hard_dec, g_player_object);
         }
+        if (getenv("AITD_TRACE_OBJECT") != NULL) {
+            /* AITD_TRACE_OBJECT=<n>: the actor of object n, every 30 frames */
+            struct world_object *o = object_get(atoi(getenv("AITD_TRACE_OBJECT")));
+
+            if (o != NULL && o->actor >= 0 && s_frame_number % 30 == 0) {
+                const struct actor *t = &g_actors[o->actor];
+
+                fprintf(stderr, "f%d object %s: pos=%d,%d,%d beta=%d anim=%d tm=%d track=%d at=%d\n",
+                        s_frame_number, getenv("AITD_TRACE_OBJECT"), t->room_x, t->room_y,
+                        t->room_z, t->beta, t->anim, t->track_mode, t->track_number,
+                        t->position_in_track);
+            }
+        }
         if (g_frame_limit > 0 && --g_frame_limit == 0) {
             if (g_frame_dump_path != NULL) {
                 dump_screen(g_frame_dump_path);
