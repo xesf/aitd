@@ -64,6 +64,10 @@ int menu_style_run(void);
 int menu_ring_options(void);                   /* Time Gate's in-game ring */                      /* menu_styles.c, -2 for AITD3 */
 
 extern s16 g_mouse_buttons;   /* 0x445c7a */
+/* Not in the original, for the editor: the buttons down (bit 0 left, bit 1
+ * right), and the wheel notches since the last read (up positive). */
+extern s16 g_mouse_held;
+extern s16 g_mouse_wheel;
 extern s16 g_mouse_x;         /* 0x445c7c */
 extern s16 g_mouse_y;         /* 0x445c7e */
 extern s32 g_key_dir_flags;   /* 0x444bc8 */

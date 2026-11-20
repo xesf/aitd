@@ -116,6 +116,18 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     case WM_LBUTTONUP:
         mouse_report(PLATFORM_EVENT_MOUSE_BUTTON, 1, lparam);
         return 0;
+    case WM_MOUSEWHEEL: {
+        static int sum;
+
+        sum += GET_WHEEL_DELTA_WPARAM(wparam);
+        while (sum >= WHEEL_DELTA || sum <= -WHEEL_DELTA) {
+            int notch = sum > 0 ? 1 : -1;
+
+            event_push(PLATFORM_EVENT_MOUSE_WHEEL, notch, 0, 0);
+            sum -= notch * WHEEL_DELTA;
+        }
+        return 0;
+    }
     case WM_RBUTTONDOWN:
     case WM_RBUTTONUP:
         mouse_report(PLATFORM_EVENT_MOUSE_BUTTON, 2, lparam);

@@ -276,6 +276,20 @@ static NSRect picture_rect(NSRect bounds)
     [self report_mouse:event kind:PLATFORM_EVENT_MOUSE_BUTTON code:1];
 }
 
+/* A notch for every whole line of scroll; a trackpad's fractions add up. */
+- (void)scrollWheel:(NSEvent *)event
+{
+    static CGFloat sum;
+
+    sum += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 10.0 : event.deltaY;
+    while (sum >= 1.0 || sum <= -1.0) {
+        int notch = sum > 0 ? 1 : -1;
+
+        event_push(PLATFORM_EVENT_MOUSE_WHEEL, notch, 0, 0);
+        sum -= notch;
+    }
+}
+
 - (void)rightMouseDown:(NSEvent *)event
 {
     [self report_mouse:event kind:PLATFORM_EVENT_MOUSE_BUTTON code:2];

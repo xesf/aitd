@@ -59,7 +59,7 @@ const SCANCODES = {
   Home: 0xc7, ArrowUp: 0xc8, PageUp: 0xc9, ArrowLeft: 0xcb, ArrowRight: 0xcd, End: 0xcf,
   ArrowDown: 0xd0, PageDown: 0xd1,
 };
-const EVENT = { QUIT: 1, KEY_DOWN: 2, KEY_UP: 3, MOUSE_MOVE: 4, MOUSE_BUTTON: 5 };
+const EVENT = { QUIT: 1, KEY_DOWN: 2, KEY_UP: 3, MOUSE_MOVE: 4, MOUSE_BUTTON: 5, MOUSE_WHEEL: 6 };
 
 var Module = {
   canvas: document.getElementById('canvas'),
@@ -193,6 +193,10 @@ canvas.addEventListener('mousemove', (e) => mouse(e, EVENT.MOUSE_MOVE, 0));
 canvas.addEventListener('mousedown', (e) => mouse(e, EVENT.MOUSE_BUTTON, e.button === 2 ? 2 : 1));
 canvas.addEventListener('mouseup', (e) => mouse(e, EVENT.MOUSE_BUTTON, e.button === 2 ? 2 : 1));
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.deltaY !== 0) Module._web_event(EVENT.MOUSE_WHEEL, e.deltaY < 0 ? 1 : -1, 0, 0);
+}, { passive: false });
 
 /* Standard gamepad mapping -> pad.h bits. */
 const PAD = { up: 1, down: 2, left: 4, right: 8, a: 16, b: 32, x: 64, y: 128,

@@ -367,6 +367,9 @@ int platform_poll_event(struct platform_event *out)
             if (e.xbutton.button == Button1 || e.xbutton.button == Button3) {
                 mouse_event(PLATFORM_EVENT_MOUSE_BUTTON, e.xbutton.button == Button1 ? 1 : 2,
                             e.xbutton.x, e.xbutton.y);
+            } else if (e.type == ButtonPress
+                       && (e.xbutton.button == Button4 || e.xbutton.button == Button5)) {
+                event_push(PLATFORM_EVENT_MOUSE_WHEEL, e.xbutton.button == Button4 ? 1 : -1, 0, 0);
             }
             break;
         case ClientMessage:

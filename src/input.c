@@ -156,6 +156,63 @@ static void harness_input(void)
     g_key_run = run;
 }
 
+/*
+ * Scripted mouse for unattended runs: AITD_MOUSE="from-to:x.y.b.w,..." puts
+ * the pointer at x, y in frame pixels during input polls from..to, with
+ * the buttons b down (1 left, 2 right, 0 none) and w wheel notches added
+ * at every poll (optional). Outside every range no button is down.
+ */
+static void harness_mouse(void)
+{
+    static const char *script;
+    static int parsed;
+    const char *p;
+    int matched = 0;
+
+    if (!parsed) {
+        script = getenv("AITD_MOUSE");
+        parsed = 1;
+    }
+    if (script == NULL) {
+        return;
+    }
+    for (p = script; *p != '\0';) {
+        int from, to, v[4] = { 0, 0, 0, 0 }, n = 0;
+
+        from = (int)strtol(p, (char **)&p, 10);
+        to = from;
+        if (*p == '-') {
+            to = (int)strtol(p + 1, (char **)&p, 10);
+        }
+        if (*p == ':') {
+            p++;
+        }
+        while (n < 4) {
+            v[n++] = (int)strtol(p, (char **)&p, 10);
+            if (*p != '.') {
+                break;
+            }
+            p++;
+        }
+        while (*p != '\0' && *p != ',') {
+            p++;
+        }
+        if (*p == ',') {
+            p++;
+        }
+        if (s_poll_number >= from && s_poll_number <= to) {
+            g_mouse_x = (s16)v[0];
+            g_mouse_y = (s16)v[1];
+            g_mouse_held = (s16)v[2];
+            g_mouse_wheel = (s16)(g_mouse_wheel + v[3]);
+            matched = 1;
+        }
+    }
+    if (!matched) {
+        g_mouse_held = 0;
+    }
+}
+
 /* The buffer the poll puts on the window: the game screen while the world
  * runs, the back buffer in the menus. */
 u8 *presented_buffer(void)
@@ -234,6 +291,13 @@ void input_poll(void)
             g_mouse_x = (s16)event.x;
             g_mouse_y = (s16)event.y;
             g_mouse_buttons = (s16)(g_mouse_buttons ? 0 : 1);
+            if (event.code == 1 || event.code == 2) {
+                g_mouse_held ^= (s16)event.code;    /* press, then release */
+            }
+            break;
+
+        case PLATFORM_EVENT_MOUSE_WHEEL:
+            g_mouse_wheel = (s16)(g_mouse_wheel + event.code);
             break;
 
         default:
@@ -243,6 +307,7 @@ void input_poll(void)
 
     s_poll_number++;
     harness_input();
+    harness_mouse();
     editor_poll();
     {
         /* AITD_DUMP_EVERY=n with AITD_DUMP_FRAME=prefix: snapshot every

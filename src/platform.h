@@ -23,12 +23,15 @@ enum platform_event_kind {
     PLATFORM_EVENT_KEY_DOWN,
     PLATFORM_EVENT_KEY_UP,
     PLATFORM_EVENT_MOUSE_MOVE,
-    PLATFORM_EVENT_MOUSE_BUTTON
+    PLATFORM_EVENT_MOUSE_BUTTON,
+    PLATFORM_EVENT_MOUSE_WHEEL      /* code: +1 a notch up, -1 down */
 };
 
 struct platform_event {
     enum platform_event_kind kind;
-    int code;   /* PC set 1 scancode (extended keys | 0x80), or button index */
+    int code;   /* PC set 1 scancode (extended keys | 0x80), button index
+                 * (1 left, 2 right; a press and its release each send one),
+                 * or wheel notches */
     int x, y;   /* mouse position in frame pixels (platform_video_set_mode) */
 };
 
