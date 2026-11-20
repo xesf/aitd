@@ -26,13 +26,11 @@
 #include "editor/ed_ui.h"
 #include "editor/project.h"
 
-static struct project_floor *s_floor;
-static int s_floor_number = -1;
+static struct project_floor *s_floor;   /* ed_floor's, for this frame */
+static int s_generation = -1;
 static int s_room, s_room_first;
 static int s_selected = -1;     /* a box: hardcol first, then the zones */
 static int s_list_first;
-static int s_dirty;
-static char s_status[200];
 
 /* the plan view */
 static struct ed_box s_view;
@@ -64,29 +62,6 @@ static struct wr_box *box_at(int i, int *zone)
     return *zone ? &r->zones[i - r->hardcol_count] : &r->hardcol[i];
 }
 
-static void load(void)
-{
-    const char *dir = project_dir();
-
-    s_status[0] = '\0';
-    if (dir == NULL) {
-        return;
-    }
-    if (s_floor == NULL && (s_floor = malloc(sizeof(*s_floor))) == NULL) {
-        return;
-    }
-    if (!project_floor_load(dir, g_cur_floor, s_floor)) {
-        snprintf(s_status, sizeof(s_status), "%s", project_error());
-        free(s_floor);
-        s_floor = NULL;
-        return;
-    }
-    s_floor_number = g_cur_floor;
-    s_room = g_cur_room >= 0 && g_cur_room < s_floor->room_count ? g_cur_room : 0;
-    s_selected = -1;
-    s_dirty = 0;
-}
-
 static void fit(void)
 {
     s16 b[4] = { 32767, -32767, 32767, -32767 };
@@ -114,9 +89,7 @@ static void fit(void)
 
 static void rooms_open(void)
 {
-    if (s_floor == NULL || s_floor_number != g_cur_floor) {
-        load();
-    }
+    s_floor = ed_floor();
     s_view.x1 = 0;
     s_view.x2 = 319;
     s_view.y1 = ed_top();
@@ -265,7 +238,7 @@ static void plan(void)
                     s_drag = 2 + ((k ^ 2) & 3);
                 }
             }
-            s_dirty = 1;
+            ed_floor_changed();
             if (dx != 0) {
                 s_drag_x = (s16)(s_drag_x + dx / s_scale);
             }
@@ -319,7 +292,7 @@ static void add_box(int zone)
         b->zv[i] = (s16)(b->zv[i] / 50 * 50);
     }
     ed_list_follow(&s_selected);
-    s_dirty = 1;
+    ed_floor_changed();
 }
 
 static void copy_box(void)
@@ -362,7 +335,7 @@ static void delete_box(void)
     if (s_selected >= box_count()) {
         s_selected = box_count() - 1;
     }
-    s_dirty = 1;
+    ed_floor_changed();
 }
 
 static void inspector(const struct ed_box *side)
@@ -401,19 +374,19 @@ static void inspector(const struct ed_box *side)
         if (ed_number((s16)(x + (i & 1) * 150), (s16)(y + (i / 2) * row), names[i], &v, -32000,
                       32000, 50)) {
             b->zv[i] = (s16)v;
-            s_dirty = 1;
+            ed_floor_changed();
         }
     }
     y = (s16)(y + 3 * row);
     v = b->type;
     if (ed_number(x, y, "Type", &v, 0, 99, 1)) {
         b->type = (s16)v;
-        s_dirty = 1;
+        ed_floor_changed();
     }
     v = b->param;
     if (ed_number((s16)(x + 150), y, "Param", &v, -32000, 32000, 1)) {
         b->param = (s16)v;
-        s_dirty = 1;
+        ed_floor_changed();
     }
     y = (s16)(y + row + 2);
     ed_text(x, y, zone ? "0 room link (param: room), 8 material,"
@@ -439,34 +412,6 @@ static void box_row(int index, char *out, size_t size)
              b->zv[4], b->zv[5], b->type);
 }
 
-static int save(void)
-{
-    const char *dir = project_dir();
-
-    if (dir == NULL || s_floor == NULL || !project_floor_save(dir, s_floor_number, s_floor)) {
-        snprintf(s_status, sizeof(s_status), "Not saved: %s", project_error());
-        return 0;
-    }
-    s_dirty = 0;
-    snprintf(s_status, sizeof(s_status), "Saved %s/floor%02d.txt", dir, s_floor_number);
-    return 1;
-}
-
-static void build_and_play(void)
-{
-    const char *dir = project_dir();
-
-    if (!save()) {
-        return;
-    }
-    if (!project_pack(dir)) {
-        snprintf(s_status, sizeof(s_status), "Not built: %s", project_error());
-        return;
-    }
-    snprintf(s_status, sizeof(s_status), "Built %s/build", dir);
-    ed_game_reload();
-}
-
 static void rooms_draw(void)
 {
     struct ed_layout l;
@@ -484,12 +429,16 @@ static void rooms_draw(void)
         ed_bars(7, "Tab next  F10 back");
         return;
     }
-    if (s_floor == NULL || s_floor_number != g_cur_floor) {
-        load();
+    s_floor = ed_floor();
+    if (s_floor != NULL && s_generation != ed_floor_generation()) {
+        s_generation = ed_floor_generation();
+        s_room = g_cur_room >= 0 && g_cur_room < s_floor->room_count ? g_cur_room : 0;
+        s_selected = -1;
+        s_view = l.view;
         fit();
     }
     if (s_floor == NULL) {
-        ed_text(8, (s16)(ed_top() + 8), s_status, g_ed.accent);
+        ed_text(8, (s16)(ed_top() + 8), ed_floor_status(), g_ed.accent);
         ed_bars(7, "Tab next  F10 back");
         return;
     }
@@ -518,26 +467,14 @@ static void rooms_draw(void)
     actions.x2 = l.bottom.x2;
     actions.y1 = l.bottom.y1;
     actions.y2 = l.bottom.y2;
-    y = (s16)(ed_panel(&actions, s_dirty ? "Changed" : "Saved") + 4);
+    y = (s16)(ed_panel(&actions, ed_floor_dirty() ? "Changed" : "Saved") + 4);
     x = (s16)(actions.x1 + 4);
-    if (ed_button(x, y, "Save")) {
-        save();
-    }
-    y = (s16)(y + ed_widget_height() + 4);
-    if (ed_button(x, y, "Build and play")) {
-        build_and_play();
-    }
-    y = (s16)(y + ed_widget_height() + 4);
-    if (ed_button(x, y, "Revert")) {
-        load();
-        fit();
-    }
-    y = (s16)(y + ed_widget_height() + 4);
+    y = ed_floor_buttons(x, y);
     if (ed_button(x, y, "Fit")) {
         fit();
     }
     raster_set_clip(l.side.x1, l.side.y1, l.side.x2, l.side.y2);
-    ed_text((s16)(l.side.x1 + 4), (s16)(l.side.y2 - ed_line()), s_status, g_ed.accent);
+    ed_text((s16)(l.side.x1 + 4), (s16)(l.side.y2 - ed_line()), ed_floor_status(), g_ed.accent);
     raster_reset_clip();
     ed_bars(7, "click a box, drag it or a corner  wheel zoom  F10 back");
 }

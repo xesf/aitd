@@ -321,9 +321,15 @@ static int parse_floor(const char *text, struct project_floor *f, const char *na
                 f->cameras[cam].head[k] = (s16)atoi(w[2 + k]);
             }
             f->camera_count = cam + 1 > f->camera_count ? cam + 1 : f->camera_count;
-        } else if (strcmp(w[0], "view") == 0 && n == 2 && cam >= 0
+        } else if (strcmp(w[0], "view") == 0 && (n == 2 || n == 6) && cam >= 0
                    && f->cameras[cam].view_count < MAX_ROOMS) {
-            f->cameras[cam].views[f->cameras[cam].view_count++] = atoi(w[1]);
+            int v = f->cameras[cam].view_count++;
+
+            f->cameras[cam].views[v] = atoi(w[1]);
+            f->cameras[cam].has_zone[v] = n == 6;
+            for (k = 0; n == 6 && k < 4; k++) {
+                f->cameras[cam].zone[v][k] = (s16)atoi(w[2 + k]);
+            }
         } else {
             snprintf(s_error, sizeof(s_error), "%s: a line is not understood: %s", name, w[0]);
             return 0;
@@ -391,7 +397,14 @@ int project_floor_save(const char *dir, int floor, const struct project_floor *f
                  h[2], h[3], h[4], h[5], h[6], h[7], h[8]);
         wb_bytes(&b, line, strlen(line));
         for (v = 0; v < f->cameras[c].view_count; v++) {
-            snprintf(line, sizeof(line), "view %d\n", f->cameras[c].views[v]);
+            const s16 *z = f->cameras[c].zone[v];
+
+            if (f->cameras[c].has_zone[v]) {
+                snprintf(line, sizeof(line), "view %d %d %d %d %d\n", f->cameras[c].views[v], z[0],
+                         z[1], z[2], z[3]);
+            } else {
+                snprintf(line, sizeof(line), "view %d\n", f->cameras[c].views[v]);
+            }
             wb_bytes(&b, line, strlen(line));
         }
     }
@@ -427,7 +440,7 @@ const char *project_dir(void)
 }
 
 /* The bounds of a room's collision boxes, x1 x2 z1 z2. */
-static void room_bounds(const struct wr_room *r, s16 *out)
+void project_room_bounds(const struct wr_room *r, s16 *out)
 {
     int i;
 
@@ -465,7 +478,14 @@ static void camera_record(struct wbuf *out, const struct project_floor *f, int c
         s16 b[4];
         struct wbuf l;
 
-        room_bounds(&f->rooms[room], b);
+        project_room_bounds(&f->rooms[room], b);
+        if (f->cameras[c].has_zone[v]) {
+            /* x1 z1 x2 z2 into the x1 x2 z1 z2 of the bounds */
+            b[0] = f->cameras[c].zone[v][0];
+            b[2] = f->cameras[c].zone[v][1];
+            b[1] = f->cameras[c].zone[v][2];
+            b[3] = f->cameras[c].zone[v][3];
+        }
         cam.views[v].room = (s16)room;
         for (k = 0; k < 4; k++) {
             int at = v * 4 + k;
@@ -549,7 +569,7 @@ static void background(u8 *pixels, const struct project_floor *f, int c, struct 
         s16 dx = (s16)((base->x - r->x) * 10), dy = (s16)((base->y - r->y) * 10);
         s16 dz = (s16)((base->z - r->z) * 10), b[4];
 
-        room_bounds(r, b);
+        project_room_bounds(r, b);
         scene.floor[0] = (s16)(b[0] - dx) < scene.floor[0] ? (s16)(b[0] - dx) : scene.floor[0];
         scene.floor[1] = (s16)(b[1] - dx) > scene.floor[1] ? (s16)(b[1] - dx) : scene.floor[1];
         scene.floor[2] = (s16)(b[2] + dz) < scene.floor[2] ? (s16)(b[2] + dz) : scene.floor[2];
@@ -587,7 +607,7 @@ static void background(u8 *pixels, const struct project_floor *f, int c, struct 
             wb_free(&m->mask[v][n]);
             continue;
         }
-        room_bounds(r, b);
+        project_room_bounds(r, b);
         m->zone[v][n][0] = (s16)((cx > (z[0] + z[1]) / 2 ? b[0] : z[0]) / 10);
         m->zone[v][n][2] = (s16)((cx > (z[0] + z[1]) / 2 ? z[1] : b[1]) / 10);
         m->zone[v][n][1] = (s16)((cz > (z[4] + z[5]) / 2 ? b[2] : z[4]) / 10);
@@ -996,4 +1016,17 @@ int project_settings(char *name, size_t name_size, int *start_floor, int *start_
         name[k] = '\0';
     }
     return 1;
+}
+
+void project_preview(const struct project_floor *f, int c, u8 *pixels)
+{
+    static struct masks m;
+    int v, z;
+
+    background(pixels, f, c, &m);
+    for (v = 0; v < PROJECT_ROOMS; v++) {
+        for (z = 0; z < m.count[v]; z++) {
+            wb_free(&m.mask[v][z]);
+        }
+    }
 }

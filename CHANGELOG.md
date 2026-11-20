@@ -33,6 +33,9 @@ in the `VERSION` file, and `aitd --version` prints it.
 - The editor's Rooms tab changes a project's collision boxes and zones
   from above, saves them to the project, and builds and reloads the room
   in the running game.
+- The editor's Cameras tab places and aims a project's cameras, shows
+  each one's background as it changes, and sets the rooms it shows and
+  the zone in each room that picks it.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

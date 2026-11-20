@@ -22,6 +22,11 @@ struct project_floor {
     struct {
         s16 head[9];            /* alpha beta gamma, x y z, z offset, focal x y */
         int views[PROJECT_ROOMS], view_count;
+        /* per view, where the player has to be for this camera to show
+         * the room: x1 z1 x2 z2 in the room's units; the whole room when
+         * has_zone is 0 */
+        s16 zone[PROJECT_ROOMS][4];
+        int has_zone[PROJECT_ROOMS];
     } cameras[PROJECT_CAMERAS];
     int camera_count;
 };
@@ -30,6 +35,13 @@ struct project_floor {
  * with it. 0, with project_error, on failure. */
 int project_floor_load(const char *dir, int floor, struct project_floor *f);
 int project_floor_save(const char *dir, int floor, const struct project_floor *f);
+
+/* The background camera c of the floor gets: the rooms it shows, drawn
+ * from their boxes (320 x 200, kit_palette's colours). */
+void project_preview(const struct project_floor *f, int c, u8 *pixels);
+
+/* The bounds of a room's collision boxes: x1 x2 z1 z2. */
+void project_room_bounds(const struct wr_room *room, s16 *out);
 
 /* The project the data folder was built from (project_dir= in
  * PROJECT.INI, which the pack step writes), or NULL. */

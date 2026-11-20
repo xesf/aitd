@@ -133,7 +133,9 @@ In this order:
    in the map panel and with a handle in the game view. Done (M5) in the
    Rooms viewer, from above; handles in the game view are still to come.
 2. Cameras: position, angles, focal length; a wireframe preview of the
-   room from the camera; the rooms each camera sees.
+   room from the camera; the rooms each camera sees. Done (M6) in the
+   Cameras viewer, with the background itself as the preview and a zone
+   per room that picks the camera.
 3. Backgrounds: import a PNG and reduce it to the room palette, with the
    wireframe over it to line it up. A generated flat-shaded background
    lets a game be played before it has art.
@@ -171,4 +173,5 @@ game.
 | M3 (done) | Writers that pass the round-trip test |
 | M4 (done) | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |
 | M5 (done) | The Rooms viewer: a project's collision boxes and zones from above, saved to its floor file, built and reloaded in the running game |
-| M6 and later | The other authoring panels, in the Phase 4 order |
+| M6 (done) | The Cameras viewer: place, aim and preview a project's cameras, the rooms they show and the zones that pick them |
+| M7 and later | The other authoring panels, in the Phase 4 order |

@@ -69,13 +69,15 @@ view 0
   <focal y>` is camera `n`, with the values of the camera record. Angles
   are 1024ths of a turn, and the position is in tenths.
 - `view <room>` says that the last camera shows that room. A room's list
-  of cameras comes from these lines.
+  of cameras comes from these lines. `view <room> <x1> <z1> <x2> <z2>`
+  also gives the camera a zone in that room, in the room's units: the
+  game shows the room through this camera while the player is in the
+  zone. Without a zone, the camera's zone is the whole room.
 
 The pack step draws each camera's background from the collision boxes,
 flat shaded and seen through that camera. A box lower than 1200 units is
 drawn as a crate. A crate gets a mask, so that it hides an actor who
-stands behind it. The camera's zone covers the room, so the camera shows
-the player everywhere in it.
+stands behind it.
 
 ### Objects
 
@@ -128,8 +130,21 @@ rooms of the floor the game is on, from above:
 - **Build and play** saves, builds the project and reloads the floor in
   the game. The Game tab then shows the new room, stopped; F5 runs it.
 
-The editor finds the project's folder in `build/PROJECT.INI`, which the
-pack step writes.
+The Cameras tab works on the same floor:
+
+- The view shows the background the selected camera will get, and
+  changes as you change the camera.
+- The side panel has the camera's values. **Aim at its room** turns the
+  camera to the middle of the first room it shows. **New** copies the
+  selected camera, and **Delete** removes it; a floor keeps one camera.
+- **Shows** says which rooms the camera shows. **Own zone** gives the
+  camera a zone in a room, so that two cameras can share a room.
+- The floor map shows the cameras and, as dots, the floor the selected
+  camera sees. Drag a camera to move it.
+
+Save, Build and play and Revert work on both tabs together. The editor
+finds the project's folder in `build/PROJECT.INI`, which the pack step
+writes.
 
 ## What is not there yet
 
