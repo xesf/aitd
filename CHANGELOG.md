@@ -36,6 +36,10 @@ in the `VERSION` file, and `aitd --version` prints it.
 - The editor's Cameras tab places and aims a project's cameras, shows
   each one's background as it changes, and sets the rooms it shows and
   the zone in each room that picks it.
+- Pictures of your own for a project's backgrounds: the pack step reads
+  `backgrounds/NN_MM.png` and fits it into the camera's palette around
+  the figures' colours. The Cameras tab exports the drawn background to
+  paint over and shows the picture with the room's boxes over it.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

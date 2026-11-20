@@ -36,9 +36,16 @@ struct project_floor {
 int project_floor_load(const char *dir, int floor, struct project_floor *f);
 int project_floor_save(const char *dir, int floor, const struct project_floor *f);
 
-/* The background camera c of the floor gets: the rooms it shows, drawn
- * from their boxes (320 x 200, kit_palette's colours). */
-void project_preview(const struct project_floor *f, int c, u8 *pixels);
+/* The background camera c of the floor gets, 320 x 200, and its palette
+ * (6 bit): the project's picture backgrounds/NN_MM.png when it has one
+ * and `draft` is 0, else the rooms it shows drawn from their boxes.
+ * Returns 1 for a picture, 0 for the drawing, -1 when the picture does
+ * not read (project_error; the drawing is returned). */
+int project_preview(const char *dir, int floor, const struct project_floor *f, int c,
+                    u8 *pixels, u8 *palette, int draft);
+
+/* Writes the drawing as backgrounds/NN_MM_draft.png, to paint over. */
+int project_export_draft(const char *dir, int floor, const struct project_floor *f, int c);
 
 /* The bounds of a room's collision boxes: x1 x2 z1 z2. */
 void project_room_bounds(const struct wr_room *room, s16 *out);

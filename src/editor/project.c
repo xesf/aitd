@@ -39,6 +39,7 @@
 #include "platform.h"
 #include "world.h"
 #include "editor/kit.h"
+#include "editor/png.h"
 #include "editor/project.h"
 #include "editor/writer.h"
 
@@ -536,6 +537,200 @@ static void camera_record(struct wbuf *out, const struct project_floor *f, int c
 /* The camera's background, drawn in the frame of the first room it shows,
  * and a mask for each box that is not a wall: what stands behind the box,
  * seen from the camera, is the zone from the box to the room's far side. */
+/* ---- pictures of your own ----------------------------------------------- */
+
+/* Palette entries a picture may take: not the interface's (0..15), not
+ * the figures' ramps (KIT_SKIN to KIT_HAIR), not the whites (240..255). */
+static int free_entry(int i)
+{
+    return i >= 16 && i < 240
+        && !(i >= KIT_RAMP_BASE + KIT_SKIN * 16 && i < KIT_RAMP_BASE + (KIT_HAIR + 1) * 16);
+}
+
+struct cbox {
+    int lo[3], hi[3];
+    int first, count;           /* into the colour list */
+    long pixels;
+};
+
+static int s_channel;
+static u16 *s_colours;          /* 5 bit RGB, one per colour the picture has */
+static long *s_counts;          /* pixels per 5 bit colour */
+
+static int channel(u16 c, int k)
+{
+    return (c >> (10 - 5 * k)) & 31;
+}
+
+static int by_channel(const void *a, const void *b)
+{
+    return channel(*(const u16 *)a, s_channel) - channel(*(const u16 *)b, s_channel);
+}
+
+static void box_shrink(struct cbox *b)
+{
+    int i, k;
+
+    b->pixels = 0;
+    for (k = 0; k < 3; k++) {
+        b->lo[k] = 31;
+        b->hi[k] = 0;
+    }
+    for (i = b->first; i < b->first + b->count; i++) {
+        u16 c = s_colours[i];
+
+        b->pixels += s_counts[c];
+        for (k = 0; k < 3; k++) {
+            b->lo[k] = channel(c, k) < b->lo[k] ? channel(c, k) : b->lo[k];
+            b->hi[k] = channel(c, k) > b->hi[k] ? channel(c, k) : b->hi[k];
+        }
+    }
+}
+
+/* Median cut of a 320 x 200 RGB picture into the free entries of the kit
+ * palette (6 bit), and the picture in those entries. */
+static int quantize(const u8 *rgb, u8 *pixels, u8 *palette)
+{
+    static struct cbox boxes[256];
+    static u8 index_of[32768];
+    int slots[256], slot_count = 0, n = 0, count = 0, i, k;
+
+    for (i = 0; i < 256; i++) {
+        if (free_entry(i)) {
+            slots[slot_count++] = i;
+        }
+    }
+    s_counts = calloc(32768, sizeof(*s_counts));
+    s_colours = malloc(32768 * sizeof(*s_colours));
+    if (s_counts == NULL || s_colours == NULL) {
+        free(s_counts);
+        free(s_colours);
+        return 0;
+    }
+    for (i = 0; i < 64000; i++) {
+        u16 c = (u16)((rgb[i * 3] >> 3) << 10 | (rgb[i * 3 + 1] >> 3) << 5 | rgb[i * 3 + 2] >> 3);
+
+        if (s_counts[c]++ == 0) {
+            s_colours[count++] = c;
+        }
+    }
+    boxes[0].first = 0;
+    boxes[0].count = count;
+    box_shrink(&boxes[0]);
+    n = 1;
+    while (n < slot_count) {
+        /* split the box with the most pixels that can still be split */
+        int best = -1, axis = 0, cut;
+        long most = 0;
+
+        for (i = 0; i < n; i++) {
+            if (boxes[i].count > 1 && boxes[i].pixels > most) {
+                most = boxes[i].pixels;
+                best = i;
+            }
+        }
+        if (best < 0) {
+            break;
+        }
+        for (k = 1; k < 3; k++) {
+            if (boxes[best].hi[k] - boxes[best].lo[k] > boxes[best].hi[axis] - boxes[best].lo[axis]) {
+                axis = k;
+            }
+        }
+        s_channel = axis;
+        qsort(s_colours + boxes[best].first, (size_t)boxes[best].count, sizeof(u16), by_channel);
+        {
+            long half = boxes[best].pixels / 2, seen = 0;
+
+            for (cut = 0; cut < boxes[best].count - 1; cut++) {
+                seen += s_counts[s_colours[boxes[best].first + cut]];
+                if (seen >= half) {
+                    break;
+                }
+            }
+        }
+        boxes[n].first = boxes[best].first + cut + 1;
+        boxes[n].count = boxes[best].count - cut - 1;
+        boxes[best].count = cut + 1;
+        box_shrink(&boxes[best]);
+        box_shrink(&boxes[n]);
+        n++;
+    }
+    kit_palette(palette);
+    for (i = 0; i < n; i++) {
+        long sum[3] = { 0, 0, 0 };
+        int j;
+
+        for (j = boxes[i].first; j < boxes[i].first + boxes[i].count; j++) {
+            for (k = 0; k < 3; k++) {
+                sum[k] += (long)channel(s_colours[j], k) * s_counts[s_colours[j]];
+            }
+        }
+        for (k = 0; k < 3; k++) {
+            /* 5 bits to 6 */
+            palette[slots[i] * 3 + k] = (u8)(boxes[i].pixels > 0 ? sum[k] * 2 / boxes[i].pixels : 0);
+        }
+        for (j = boxes[i].first; j < boxes[i].first + boxes[i].count; j++) {
+            index_of[s_colours[j]] = (u8)slots[i];
+        }
+    }
+    for (i = 0; i < 64000; i++) {
+        u16 c = (u16)((rgb[i * 3] >> 3) << 10 | (rgb[i * 3 + 1] >> 3) << 5 | rgb[i * 3 + 2] >> 3);
+
+        pixels[i] = index_of[c];
+    }
+    free(s_counts);
+    free(s_colours);
+    return 1;
+}
+
+static void picture_name(char *out, size_t size, int floor, int c, int draft)
+{
+    snprintf(out, size, "backgrounds/%02d_%02d%s.png", floor, c, draft ? "_draft" : "");
+}
+
+/* The project's picture for camera c of the floor, at 320 x 200 in the
+ * kit palette's free entries: 1, or 0 when it has none, or -1 when it
+ * does not read (s_error). */
+static int own_picture(const char *dir, int floor, int c, u8 *pixels, u8 *palette)
+{
+    char name[64];
+    u32 size;
+    u8 *file, *rgb, *scaled;
+    const char *why;
+    int w, h, x, y, ok;
+
+    picture_name(name, sizeof(name), floor, c, 0);
+    if (dir == NULL || (file = read_file(dir, name, &size)) == NULL) {
+        return 0;
+    }
+    rgb = png_decode(file, size, &w, &h, &why);
+    free(file);
+    if (rgb == NULL) {
+        error(why, name);
+        return -1;
+    }
+    scaled = malloc(64000 * 3);
+    if (scaled == NULL) {
+        free(rgb);
+        error("out of memory", name);
+        return -1;
+    }
+    for (y = 0; y < 200; y++) {
+        for (x = 0; x < 320; x++) {
+            memcpy(scaled + (y * 320 + x) * 3, rgb + ((size_t)(y * h / 200) * w + x * w / 320) * 3, 3);
+        }
+    }
+    free(rgb);
+    ok = quantize(scaled, pixels, palette);
+    free(scaled);
+    if (!ok) {
+        error("out of memory", name);
+        return -1;
+    }
+    return 1;
+}
+
 static void background(u8 *pixels, const struct project_floor *f, int c, struct masks *m)
 {
     static struct kit_scene scene;
@@ -664,8 +859,14 @@ static int pack_floor(const char *dir, const char *out_dir, int floor)
     /* backgrounds and masks first: the camera records list the masks */
     kit_palette(palette);
     for (c = 0; c < f.camera_count; c++) {
+        int own;
+
         background(pictures[c], &f, c, &cam_masks[c]);
         memcpy(pictures[c] + 64000, palette, sizeof(palette));
+        own = own_picture(dir, floor, c, pictures[c], pictures[c] + 64000);
+        if (own < 0) {
+            return 0;
+        }
     }
     for (c = 0; c < f.camera_count; c++) {
         wb_init(&cam_bufs[c]);
@@ -1018,15 +1219,46 @@ int project_settings(char *name, size_t name_size, int *start_floor, int *start_
     return 1;
 }
 
-void project_preview(const struct project_floor *f, int c, u8 *pixels)
+int project_preview(const char *dir, int floor, const struct project_floor *f, int c,
+                    u8 *pixels, u8 *palette, int draft)
 {
     static struct masks m;
-    int v, z;
+    int v, z, own = 0;
 
+    s_error[0] = '\0';
     background(pixels, f, c, &m);
+    kit_palette(palette);
     for (v = 0; v < PROJECT_ROOMS; v++) {
         for (z = 0; z < m.count[v]; z++) {
             wb_free(&m.mask[v][z]);
         }
     }
+    if (!draft) {
+        own = own_picture(dir, floor, c, pixels, palette);
+    }
+    return own;
+}
+
+int project_export_draft(const char *dir, int floor, const struct project_floor *f, int c)
+{
+    static u8 pixels[64000], rgb[64000 * 3];
+    u8 palette[AITD_PALETTE_BYTES];
+    char name[64], sub[1100];
+    struct wbuf b;
+    int i;
+
+    project_preview(dir, floor, f, c, pixels, palette, 1);
+    for (i = 0; i < 64000; i++) {
+        int k;
+
+        for (k = 0; k < 3; k++) {
+            rgb[i * 3 + k] = (u8)(palette[pixels[i] * 3 + k] * 255 / 63);
+        }
+    }
+    path_of(sub, sizeof(sub), dir, "backgrounds");
+    platform_make_dir(sub);
+    picture_name(name, sizeof(name), floor, c, 1);
+    wb_init(&b);
+    png_encode(&b, rgb, 320, 200);
+    return write_buffer(dir, name, &b);
 }

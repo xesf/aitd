@@ -43,6 +43,7 @@ Change a file, then run `make play` again to see the change.
 | `objects.txt` | the objects: the player, and later everything else |
 | `texts.txt` | the game's texts, one `@<id>:<text>` line each |
 | `life/NNN.life` | life script `NNN`, as text |
+| `backgrounds/NN_MM.png` | the background of camera `MM` of floor `NN`, when you have one |
 | `bodies/NNN.body` | body `NNN` (3D model), in the engine's format |
 | `anims/NNN.anim` | animation `NNN`, in the engine's format |
 
@@ -116,6 +117,27 @@ AITD_DATA_DIR=data/INDARK3 AITD_LIFE=647 ./aitd --stage=life-text
 The text form is in `src/editor/life_text.c`. A script that does not
 assemble stops the pack step with its file, line and reason.
 
+## Pictures of your own
+
+A camera's background is drawn from the boxes until the project has a
+picture for it: `backgrounds/NN_MM.png` for camera `MM` of floor `NN`.
+
+1. In the editor's Cameras tab, select the camera and click **Export
+   draft**. This writes the drawing as `backgrounds/NN_MM_draft.png`.
+2. Paint over the draft, so that the walls, the floor and the objects
+   stay where the boxes are. Save it as `backgrounds/NN_MM.png`.
+3. Click **Read pictures** to see it in the preview, with the boxes as
+   wires over it when **Boxes** is on. **Build and play** puts it in the
+   game.
+
+The pack step reads 8 bit PNG files (RGB, RGBA, grey or palette), not
+interlaced. A picture that is not 320 x 200 is scaled to that size. The
+game shows it in 256 colours: palette entries 0 to 15 are the
+interface's, 64 to 127 are the figures' (the kit's skin, shirt, trousers
+and hair) and 240 to 255 are white, so the picture gets the other 160,
+picked by median cut. A crate's mask still comes from its box, so keep
+the crate where the box is.
+
 ## Change rooms in the editor
 
 While a project plays, F10 opens the editor. Its Rooms tab shows the
@@ -148,8 +170,6 @@ writes.
 
 ## What is not there yet
 
-- Pictures of your own for the backgrounds. Every background is drawn
-  from the boxes.
 - Bodies and animations other than the kit's, except by writing the
   engine's format by hand.
 - The interface's art: the in-game menu (Escape) and the inventory show an

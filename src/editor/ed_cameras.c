@@ -34,6 +34,10 @@ static int s_generation = -1;
 static int s_camera, s_camera_first;
 static int s_view_room;         /* the room whose zone the side panel shows */
 static u8 s_preview[64000];
+static u8 s_palette[AITD_PALETTE_BYTES];   /* the preview's, 8 bit as on screen */
+static int s_own;               /* the preview is the project's picture: 1, -1 unreadable */
+static char s_picture_status[160];
+static int s_wires = 1;
 static s16 s_preview_key[9 + 2 * PROJECT_ROOMS + 1];
 static int s_preview_changes = -1;
 static int s_changes;           /* counts the changes made here */
@@ -76,12 +80,84 @@ static void preview(const struct ed_box *box)
         memcpy(s_preview_key, key, sizeof(key));
         s_preview_changes = s_changes;
         if (camera_valid()) {
-            project_preview(s_floor, s_camera, s_preview);
+            u8 pal6[AITD_PALETTE_BYTES];
+            const u8 *overlay = game_current()->palette_overlay;
+            int i;
+
+            s_own = project_preview(project_dir(), g_cur_floor, s_floor, s_camera, s_preview, pal6, 0);
+            snprintf(s_picture_status, sizeof(s_picture_status), "%s",
+                     s_own > 0 ? "Picture: backgrounds/ of the project"
+                     : s_own < 0 ? project_error() : "Drawn from the boxes");
+            /* as world.c sets a 6 bit camera palette on screen */
+            if (overlay != NULL) {
+                memcpy(pal6, overlay, 48);
+            }
+            for (i = 0; i < AITD_PALETTE_BYTES; i++) {
+                s_palette[i] = (u8)(pal6[i] * 255u / 63u);
+            }
         } else {
             memset(s_preview, 0, sizeof(s_preview));
         }
     }
+    ed_use_palette(s_palette);
     ed_blit_scaled(box, s_preview, 320, 200);
+}
+
+/* The boxes of the rooms the camera shows, as wires over the preview, to
+ * line a picture up with them. */
+static void wires(const struct ed_box *box)
+{
+    static const u8 edges[12][2] = {
+        { 0, 1 }, { 1, 3 }, { 3, 2 }, { 2, 0 }, { 4, 5 }, { 5, 7 },
+        { 7, 6 }, { 6, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 }
+    };
+    const s16 *h = s_floor->cameras[s_camera].head;
+    const struct wr_room *base;
+    int v, i, k;
+
+    if (s_floor->cameras[s_camera].view_count == 0) {
+        return;
+    }
+    base = &s_floor->rooms[s_floor->cameras[s_camera].views[0]];
+    r3d_set_camera_angles(h[0], h[1], h[2]);
+    r3d_set_camera_position((s16)((h[3] - base->x) * 10), (s16)((base->y - h[4]) * 10),
+                            (s16)((base->z - h[5]) * 10));
+    r3d_set_projection(160, 100, h[6], h[7], h[8]);
+    raster_set_clip(box->x1, box->y1, box->x2, box->y2);
+    for (v = 0; v < s_floor->cameras[s_camera].view_count; v++) {
+        const struct wr_room *r = &s_floor->rooms[s_floor->cameras[s_camera].views[v]];
+        long dx = (long)(base->x - r->x) * 10, dy = (long)(base->y - r->y) * 10;
+        long dz = (long)(base->z - r->z) * 10;
+
+        for (i = 0; i < r->hardcol_count; i++) {
+            const s16 *z = r->hardcol[i].zv;
+            s16 sx[8], sy[8];
+            int ok[8];
+
+            for (k = 0; k < 8; k++) {
+                r3d_world_to_camera((s16)(z[k & 1] - dx), (s16)(z[2 + ((k >> 1) & 1)] + dy),
+                                    (s16)(z[4 + ((k >> 2) & 1)] + dz));
+                ok[k] = g_r3d_z + h[6] > 50;
+                if (ok[k]) {
+                    long x, y;
+
+                    r3d_project(g_r3d_x, g_r3d_y, g_r3d_z);
+                    x = box->x1 + (long)g_r3d_screen_x * (box->x2 - box->x1 + 1) / 320;
+                    y = box->y1 + (long)g_r3d_screen_y * (box->y2 - box->y1 + 1) / 200;
+                    sx[k] = (s16)(x < -2000 ? -2000 : x > 2000 ? 2000 : x);
+                    sy[k] = (s16)(y < -2000 ? -2000 : y > 2000 ? 2000 : y);
+                }
+            }
+            for (k = 0; k < 12; k++) {
+                int a = edges[k][0], b = edges[k][1];
+
+                if (ok[a] && ok[b]) {
+                    raster_line(sx[a], sy[a], sx[b], sy[b], g_ed.accent);
+                }
+            }
+        }
+    }
+    raster_reset_clip();
 }
 
 /* ---- the map ------------------------------------------------------------- */
@@ -372,6 +448,28 @@ static void delete_camera(void)
     changed();
 }
 
+static void picture_row(const struct ed_box *box)
+{
+    s16 x = (s16)(box->x1 + 4), y = (s16)(box->y2 - 2 * ed_line() - ed_widget_height() - 6);
+
+    ed_check(x, y, "Boxes", &s_wires);
+    if (ed_button((s16)(x + 64), y, "Export draft") && camera_valid()) {
+        if (project_export_draft(project_dir(), g_cur_floor, s_floor, s_camera)) {
+            snprintf(s_picture_status, sizeof(s_picture_status),
+                     "Wrote backgrounds/%02d_%02d_draft.png", g_cur_floor, s_camera);
+        } else {
+            snprintf(s_picture_status, sizeof(s_picture_status), "%s", project_error());
+        }
+    }
+    if (ed_button((s16)(x + 172), y, "Read pictures")) {
+        s_changes++;            /* draws the preview again */
+    }
+    raster_set_clip(box->x1, box->y1, box->x2, box->y2);
+    ed_text(x, (s16)(y + ed_widget_height() + 3), s_picture_status,
+            s_own < 0 ? g_ed.accent : g_ed.grey);
+    raster_reset_clip();
+}
+
 static void side(const struct ed_box *box)
 {
     static const char *const names[9] = {
@@ -501,7 +599,11 @@ static void cameras_draw(void)
 
     preview_box = l.view;
     preview(&preview_box);
+    if (s_wires && camera_valid()) {
+        wires(&preview_box);
+    }
     side(&l.side);
+    picture_row(&l.side);
     map_draw();
 
     list.x1 = (s16)(s_map.x2 + 2);

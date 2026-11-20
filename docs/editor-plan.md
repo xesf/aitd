@@ -138,7 +138,9 @@ In this order:
    per room that picks the camera.
 3. Backgrounds: import a PNG and reduce it to the room palette, with the
    wireframe over it to line it up. A generated flat-shaded background
-   lets a game be played before it has art.
+   lets a game be played before it has art. Done (M7): the pack step
+   reads backgrounds/NN_MM.png, and the Cameras viewer previews it with
+   the boxes as wires and exports the drawing to paint over.
 4. Masks: paint them over the background and tie them to zones, with a
    live preview.
 5. Objects: a table of flags, body, animation, life script, track and
@@ -174,4 +176,5 @@ game.
 | M4 (done) | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |
 | M5 (done) | The Rooms viewer: a project's collision boxes and zones from above, saved to its floor file, built and reloaded in the running game |
 | M6 (done) | The Cameras viewer: place, aim and preview a project's cameras, the rooms they show and the zones that pick them |
-| M7 and later | The other authoring panels, in the Phase 4 order |
+| M7 (done) | Backgrounds: a project's own pictures, imported into the camera palettes, lined up with the boxes |
+| M8 and later | The other authoring panels, in the Phase 4 order |

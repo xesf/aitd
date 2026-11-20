@@ -69,6 +69,7 @@ ENGINE_SRC := \
 	src/editor/roundtrip.c \
 	src/editor/kit.c \
 	src/editor/project.c \
+	src/editor/png.c \
 	src/editor/ed_game.c \
 	src/editor/ed_vars.c \
 	src/editor/ed_rooms.c \
