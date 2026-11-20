@@ -46,6 +46,8 @@ Change a file, then run `make play` again to see the change.
 | `life/NNN.life` | life script `NNN`, as text |
 | `tracks/NNN.track` | track `NNN`, the path an object walks, as text |
 | `backgrounds/NN_MM.png` | the background of camera `MM` of floor `NN`, when you have one |
+| `sounds/NNN.wav` | sound `NNN`, a WAVE file |
+| `music/NNN.mid` | music `NNN`, a standard MIDI file |
 | `bodies/NNN.body` | body `NNN` (3D model), in the engine's format |
 | `anims/NNN.anim` | animation `NNN`, in the engine's format |
 
@@ -240,6 +242,24 @@ is a space.
 The game reads its texts and its font when it starts, so **Build and
 play** after a change starts it again.
 
+## Sound and music
+
+Sounds are WAVE files, `sounds/NNN.wav`: PCM, 8 or 16 bit, mono or
+stereo, 4 to 48 kHz. The pack step makes each one mono 8 bit, which is
+what the game's mixer plays. Scripts play them by number: `SAMPLE n`,
+`REP_SAMPLE`, or `ANIM_SAMPLE n anim frame`, which plays sound n when the
+object's animation `anim` reaches key frame `frame`. The kit's step
+sound plays on the walk that way.
+
+Music is standard MIDI files, `music/NNN.mid`, played with the host's
+synthesizer (on Linux, the web and the consoles, a soundfont: see
+`AITD_SOUNDFONT`). `MUSIC n` plays music n; asking for the one already
+playing does nothing, so a script can ask every frame. The kit's tune is
+`music/000.mid`.
+
+The editor's Sounds tab lists both, with what each file is, or why the
+game cannot play it. **Play** sounds a file as the game will.
+
 ## Change scripts in the editor
 
 In a project, the editor's Life tab shows the project's scripts and the
@@ -292,6 +312,6 @@ writes.
   engine's format by hand.
 - The interface's art: the in-game menu (Escape) and the inventory show an
   empty screen.
-- Music, sound and a title menu.
+- A title menu.
 
 The editor's later milestones add these (`docs/editor-plan.md`).

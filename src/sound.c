@@ -150,6 +150,9 @@ static void start(s16 sample, int loops)
     u32 size = 0;
     const u8 *data = hqr_get(g_cache_sample, sample, &size);
 
+    if (getenv("AITD_TRACE") != NULL) {
+        fprintf(stderr, "sample %d (%u bytes)\n", sample, (unsigned)size);
+    }
     data_play(data, size, loops);
 }
 

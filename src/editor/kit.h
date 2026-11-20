@@ -54,4 +54,10 @@ void kit_background(u8 *pixels, u8 *owner, const struct kit_scene *scene);
  * layout); 0 when there are none. */
 int kit_mask(struct wbuf *out, const u8 *owner, int id);
 
+/* Sound and music of the kit's own: a WAVE file of 8 bit mono PCM, a
+ * step for the walk, and a short tune as a General MIDI file. */
+void kit_wav(struct wbuf *out, const u8 *pcm, u32 n, u32 rate);
+void kit_sound_step(struct wbuf *out);
+void kit_music_tune(struct wbuf *out);
+
 #endif /* AITD_KIT_H */

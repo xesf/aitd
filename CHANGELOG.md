@@ -55,6 +55,10 @@ in the `VERSION` file, and `aitd --version` prints it.
 - A project's texts are edited in the Texts tab, and its font can be its
   own: font.png, painted in any program or pixel by pixel in the Font
   tab, built into the game's font.
+- Sounds and music of a project's own: WAVE files, made mono 8 bit by
+  the pack step, and MIDI files, played by the host's synthesizer. A new
+  project has a step sound on its walk and a short tune, and the
+  editor's Sounds tab lists and plays them.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

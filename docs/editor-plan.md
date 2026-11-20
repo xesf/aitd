@@ -159,7 +159,9 @@ In this order:
 8. Texts and fonts. Done (M12): a project's texts.txt in the Texts
    viewer, and its font as font.png, drawn pixel by pixel in the Font
    viewer and built into the game's 1 bit font.
-9. Sound and music: WAV import; music as MIDI through `midi_tsf.c`.
+9. Sound and music: WAV import; music as MIDI through `midi_tsf.c`. Done
+   (M13): sounds/NNN.wav and music/NNN.mid packed, the kit's own step and
+   tune, and the Sounds viewer to check and hear them.
 10. Bodies and animations: mesh import, bone selection and keyframes in
     the model viewer.
 
@@ -191,4 +193,5 @@ game.
 | M10 (done) | Life scripts as text in the editor, checked as they are typed, built and played |
 | M11 (done) | Tracks as text, checked against every shipped track, edited with their points on the floor |
 | M12 (done) | A project's texts and its own font, edited and built into the game |
-| M13 and later | The other authoring panels, in the Phase 4 order |
+| M13 (done) | Sound and music: WAVE and MIDI files of the project's own, packed and heard |
+| M14 and later | Bodies and animations, the last of Phase 4 |

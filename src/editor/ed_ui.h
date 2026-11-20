@@ -41,6 +41,7 @@ extern const struct ed_viewer ed_view_cameras;
 extern const struct ed_viewer ed_view_masks;
 extern const struct ed_viewer ed_view_objects;
 extern const struct ed_viewer ed_view_tracks;
+extern const struct ed_viewer ed_view_sounds;
 extern const struct ed_viewer ed_view_pictures;
 extern const struct ed_viewer ed_view_models;
 extern const struct ed_viewer ed_view_fonts;

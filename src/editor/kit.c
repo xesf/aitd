@@ -587,3 +587,127 @@ int kit_mask(struct wbuf *out, const u8 *owner, int id)
     }
     return 1;
 }
+
+/* ---- sound and music ----------------------------------------------------- */
+
+static void le32_put(struct wbuf *b, u32 v)
+{
+    wb_u32(b, v);
+}
+
+/* A WAVE file of 8 bit mono PCM. */
+void kit_wav(struct wbuf *out, const u8 *pcm, u32 n, u32 rate)
+{
+    wb_bytes(out, "RIFF", 4);
+    le32_put(out, 36 + n + (n & 1));
+    wb_bytes(out, "WAVEfmt ", 8);
+    le32_put(out, 16);
+    wb_u16(out, 1);             /* PCM */
+    wb_u16(out, 1);             /* mono */
+    le32_put(out, rate);
+    le32_put(out, rate);        /* bytes a second */
+    wb_u16(out, 1);             /* bytes a frame */
+    wb_u16(out, 8);
+    wb_bytes(out, "data", 4);
+    le32_put(out, n);
+    wb_bytes(out, pcm, n);
+    if (n & 1) {
+        wb_u8(out, 0x80);
+    }
+}
+
+/* A step: a short burst of noise that dies away, low passed. */
+void kit_sound_step(struct wbuf *out)
+{
+    enum { RATE = 11025, N = 900 };
+    u8 pcm[N];
+    u32 seed = 0x1234567u;
+    int i, last = 0;
+
+    for (i = 0; i < N; i++) {
+        int noise, v;
+
+        seed = seed * 1103515245u + 12345u;
+        noise = (int)((seed >> 16) & 0xff) - 128;
+        last = (last * 3 + noise) / 4;              /* softer */
+        v = last * (N - i) / N;                     /* dying away */
+        v = v * (i < 40 ? i : 40) / 40;             /* no click at the start */
+        pcm[i] = (u8)(128 + v);
+    }
+    kit_wav(out, pcm, N, RATE);
+}
+
+static void vlq(struct wbuf *b, u32 v)
+{
+    u8 bytes[5];
+    int n = 0;
+
+    bytes[n++] = (u8)(v & 0x7f);
+    while ((v >>= 7) != 0) {
+        bytes[n++] = (u8)(0x80 | (v & 0x7f));
+    }
+    while (n > 0) {
+        wb_u8(b, bytes[--n]);
+    }
+}
+
+/* A slow tune of the kit's own, one track of General MIDI: a minor
+ * arpeggio over a held low note, eight bars, to loop. */
+void kit_music_tune(struct wbuf *out)
+{
+    static const u8 bass[8] = { 45, 45, 41, 41, 43, 43, 40, 40 };   /* A A F F G G E E */
+    static const s8 chord[8][3] = {
+        { 0, 3, 7 }, { 0, 3, 7 }, { 0, 4, 7 }, { 0, 4, 7 },
+        { 0, 4, 7 }, { 0, 4, 7 }, { 0, 4, 7 }, { 0, 3, 7 }
+    };
+    static const u8 pattern[8] = { 0, 1, 2, 1, 2, 1, 0, 1 };
+    struct wbuf t;
+    int bar, k;
+
+    wb_init(&t);
+    /* tempo: 900000 us a quarter note, slow */
+    wb_bytes(&t, "\x00\xff\x51\x03\x0d\xbb\xa0", 7);
+    wb_bytes(&t, "\x00\xc0\x59", 3);         /* channel 1: a warm pad */
+    wb_bytes(&t, "\x00\xc1\x0b", 3);         /* channel 2: vibraphone */
+    for (bar = 0; bar < 8; bar++) {
+        int root = bass[bar] + 12;
+
+        wb_u8(&t, 0);                           /* the low note for the bar */
+        wb_u8(&t, 0x90);
+        wb_u8(&t, bass[bar]);
+        wb_u8(&t, 60);
+        for (k = 0; k < 8; k++) {               /* eight quavers above it */
+            int note = root + 12 + chord[bar][pattern[k] % 3] + (k == 6 ? 12 : 0);
+
+            vlq(&t, 0);
+            wb_u8(&t, 0x91);
+            wb_u8(&t, (u8)note);
+            wb_u8(&t, (u8)(k == 0 ? 70 : 50));
+            vlq(&t, 240);                       /* a quaver at 480 a quarter */
+            wb_u8(&t, 0x81);
+            wb_u8(&t, (u8)note);
+            wb_u8(&t, 0);
+        }
+        wb_u8(&t, 0);
+        wb_u8(&t, 0x80);
+        wb_u8(&t, bass[bar]);
+        wb_u8(&t, 0);
+    }
+    wb_bytes(&t, "\x00\xff\x2f\x00", 4);       /* end of track */
+
+    wb_bytes(out, "MThd", 4);
+    wb_u8(out, 0); wb_u8(out, 0); wb_u8(out, 0); wb_u8(out, 6);
+    wb_u16_be(out, 0);                          /* format 0 */
+    wb_u16_be(out, 1);                          /* one track */
+    wb_u16_be(out, 480);                        /* ticks a quarter note */
+    wb_bytes(out, "MTrk", 4);
+    wb_u8(out, (u8)(t.size >> 24));
+    wb_u8(out, (u8)(t.size >> 16));
+    wb_u8(out, (u8)(t.size >> 8));
+    wb_u8(out, (u8)t.size);
+    wb_bytes(out, t.data, t.size);
+    if (t.failed) {
+        out->failed = 1;
+    }
+    wb_free(&t);
+}

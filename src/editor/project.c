@@ -18,6 +18,8 @@
  *   texts.txt       @<id>:<text> lines
  *   life/NNN.life   life script NNN as text (life_text.c)
  *   tracks/NNN.track  track NNN as text (track_text.c)
+ *   sounds/NNN.wav  sample NNN, a WAVE file (made mono 8 bit)
+ *   music/NNN.mid   music NNN, a standard MIDI file
  *   bodies/NNN.body, anims/NNN.anim  bodies and animations as the engine
  *                   reads them (the kit makes the first ones)
  *
@@ -45,7 +47,7 @@
 #include "editor/writer.h"
 
 enum { MAX_ROOMS = PROJECT_ROOMS, MAX_CAMERAS = PROJECT_CAMERAS, MAX_BOXES = PROJECT_BOXES,
-       MAX_ENTRIES = 1024, MAX_MASKS = 16 };
+       MAX_ENTRIES = 1024, MAX_MASKS = 16, MAX_SOUNDS = 256 };
 
 /* The masks of a camera: per view, the boxes that hide what stands behind
  * them, each a mask and the zone (tenths) where an actor is behind it. */
@@ -141,6 +143,11 @@ static const char s_player_life[] =
     "; turn left).\n"
     "DO_MOVE\n"
     "ANIM_MOVE 0 1 1 0 2 0 0\n"
+    "; a step sound (sounds/000.wav) on frames 0 and 2 of the walk\n"
+    "ANIM_SAMPLE 0 1 0\n"
+    "ANIM_SAMPLE 0 1 2\n"
+    "; the tune (music/000.mid); asking for the one playing does nothing\n"
+    "MUSIC 0\n"
     "END\n";
 
 int project_new(const char *dir)
@@ -164,6 +171,10 @@ int project_new(const char *dir)
     path_of(sub, sizeof(sub), dir, "anims");
     platform_make_dir(sub);
     path_of(sub, sizeof(sub), dir, "tracks");
+    platform_make_dir(sub);
+    path_of(sub, sizeof(sub), dir, "sounds");
+    platform_make_dir(sub);
+    path_of(sub, sizeof(sub), dir, "music");
     platform_make_dir(sub);
 
     if (!write_text(dir, "project.ini",
@@ -223,6 +234,16 @@ int project_new(const char *dir)
     wb_init(&b);
     kit_body(&b);
     if (!write_buffer(dir, "bodies/000.body", &b)) {
+        return 0;
+    }
+    wb_init(&b);
+    kit_sound_step(&b);
+    if (!write_buffer(dir, "sounds/000.wav", &b)) {
+        return 0;
+    }
+    wb_init(&b);
+    kit_music_tune(&b);
+    if (!write_buffer(dir, "music/000.mid", &b)) {
         return 0;
     }
     wb_init(&b);
@@ -1141,6 +1162,182 @@ static int pack_objects(const char *dir, const char *out_dir)
 }
 
 /* Every <folder>/NNN.<ext> as entry NNN of a container. */
+/* ---- sound and music ------------------------------------------------------ */
+
+static u32 le32(const u8 *p)
+{
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+int project_wav_info(const u8 *wav, u32 size, struct project_wav *info)
+{
+    u32 at = 12;
+
+    memset(info, 0, sizeof(*info));
+    if (size < 12 || memcmp(wav, "RIFF", 4) != 0 || memcmp(wav + 8, "WAVE", 4) != 0) {
+        snprintf(info->why, sizeof(info->why), "not a WAVE file");
+        return 0;
+    }
+    while (at + 8 <= size) {
+        u32 len = le32(wav + at + 4);
+        const u8 *body = wav + at + 8;
+
+        if (len > size - at - 8) {
+            len = size - at - 8;
+        }
+        if (memcmp(wav + at, "fmt ", 4) == 0 && len >= 16) {
+            info->format = body[0] | (body[1] << 8);
+            info->channels = body[2] | (body[3] << 8);
+            info->rate = le32(body + 4);
+            info->bits = body[14] | (body[15] << 8);
+        } else if (memcmp(wav + at, "data", 4) == 0) {
+            info->data = body;
+            info->data_size = len;
+        }
+        at += 8 + len + (len & 1);
+    }
+    if (info->format != 1 || (info->bits != 8 && info->bits != 16) || info->channels < 1
+        || info->channels > 2 || info->rate < 4000 || info->rate > 48000 || info->data == NULL) {
+        snprintf(info->why, sizeof(info->why), "not 8 or 16 bit PCM, mono or stereo, 4 to 48 kHz");
+        return 0;
+    }
+    info->frames = info->data_size / (u32)(info->channels * info->bits / 8);
+    return 1;
+}
+
+int project_wav_mono8(const u8 *wav, u32 size, struct wbuf *out, u8 **pcm_out, u32 *frames,
+                      u32 *rate)
+{
+    struct project_wav w;
+    u8 *pcm;
+    u32 i;
+
+    if (!project_wav_info(wav, size, &w)) {
+        return 0;
+    }
+    pcm = malloc(w.frames > 0 ? w.frames : 1);
+    if (pcm == NULL) {
+        return 0;
+    }
+    for (i = 0; i < w.frames; i++) {
+        int sum = 0, c;
+
+        for (c = 0; c < w.channels; c++) {
+            const u8 *s = w.data + ((size_t)i * w.channels + (size_t)c) * (size_t)(w.bits / 8);
+
+            sum += w.bits == 8 ? s[0] - 128 : (s8)s[1];  /* 16 bit: its high byte */
+        }
+        pcm[i] = (u8)(128 + sum / w.channels);
+    }
+    if (out != NULL) {
+        kit_wav(out, pcm, w.frames, w.rate);
+    }
+    if (pcm_out != NULL) {
+        *pcm_out = pcm;
+        *frames = w.frames;
+        *rate = w.rate;
+    } else {
+        free(pcm);
+    }
+    return 1;
+}
+
+/* sounds/NNN.wav as LISTSAMP.PAK entry NNN, each made mono 8 bit (what
+ * the mixer plays), and PRIORITY.ITD, a priority byte a sound. */
+static int pack_sounds(const char *dir, const char *out_dir)
+{
+    static struct wbuf wavs[MAX_SOUNDS];
+    static struct wr_entry e[MAX_SOUNDS];
+    u8 priority[MAX_SOUNDS];
+    int count = 0, i, ok = 1, missing = 0;
+    struct wbuf file;
+    char name[64];
+
+    memset(e, 0, sizeof(e));
+    for (i = 0; i < MAX_SOUNDS && missing < 32; i++) {
+        u32 size;
+        u8 *data;
+
+        wb_init(&wavs[i]);
+        priority[i] = 1;
+        snprintf(name, sizeof(name), "sounds/%03d.wav", i);
+        if ((data = read_file(dir, name, &size)) == NULL) {
+            missing++;
+            continue;
+        }
+        missing = 0;
+        count = i + 1;
+        if (!project_wav_mono8(data, size, &wavs[i], NULL, NULL, NULL)) {
+            struct project_wav info;
+
+            project_wav_info(data, size, &info);
+            error(info.why[0] != '\0' ? info.why : "out of memory", name);
+            free(data);
+            ok = 0;
+            break;
+        }
+        free(data);
+        e[i].data = wavs[i].data;
+        e[i].size = (u32)wavs[i].size;
+    }
+    if (ok && count > 0) {
+        wb_init(&file);
+        pak_build(&file, e, count);
+        ok = write_buffer(out_dir, "LISTSAMP.PAK", &file);
+    }
+    for (i = 0; i < MAX_SOUNDS; i++) {
+        wb_free(&wavs[i]);
+    }
+    if (ok) {
+        for (i = count; i < MAX_SOUNDS; i++) {
+            priority[i] = 1;
+        }
+        ok = write_file(out_dir, "Priority.ITD", priority, sizeof(priority));
+    }
+    return ok;
+}
+
+/* music/NNN.mid as MUSIC.PAK entry NNN: standard MIDI files, which the
+ * game plays with the host's synthesizer (MUSIC_MIDI, game.c). */
+static int pack_music(const char *dir, const char *out_dir)
+{
+    static u8 *data[MAX_SOUNDS];
+    static struct wr_entry e[MAX_SOUNDS];
+    int count = 0, i, ok = 1, missing = 0;
+    struct wbuf file;
+    char name[64];
+
+    memset(e, 0, sizeof(e));
+    for (i = 0; i < MAX_SOUNDS && missing < 32; i++) {
+        u32 size;
+
+        snprintf(name, sizeof(name), "music/%03d.mid", i);
+        if ((data[i] = read_file(dir, name, &size)) == NULL) {
+            missing++;
+            continue;
+        }
+        missing = 0;
+        count = i + 1;
+        if (size < 14 || memcmp(data[i], "MThd", 4) != 0) {
+            error("is not a standard MIDI file", name);
+            ok = 0;
+            break;
+        }
+        e[i].data = data[i];
+        e[i].size = size;
+    }
+    if (ok && count > 0) {
+        wb_init(&file);
+        pak_build(&file, e, count);
+        ok = write_buffer(out_dir, "MUSIC.PAK", &file);
+    }
+    for (i = 0; i < MAX_SOUNDS; i++) {
+        free(data[i]);
+        data[i] = NULL;
+    }
+    return ok;
+}
+
 typedef int (*assembler)(const char *text, struct wbuf *out, char *error, size_t error_size);
 
 static int pack_numbered(const char *dir, const char *out_dir, const char *folder,
@@ -1309,7 +1506,6 @@ int project_pack(const char *dir)
     int floor, any = 0, r;
     u16 defines[70];
     s16 vars[256];
-    u8 priority[256];
 
     s_error[0] = '\0';
     if ((ini = read_file(dir, "project.ini", &size)) == NULL) {
@@ -1357,7 +1553,9 @@ int project_pack(const char *dir)
         || !pack_numbered(dir, out_dir, "bodies", "body", "LISTBODY.PAK", NULL)
         || !pack_numbered(dir, out_dir, "anims", "anim", "LISTANIM.PAK", NULL)
         || !pack_numbered(dir, out_dir, "tracks", "track", "LISTTRAK.PAK", track_assemble)
-        || !pack_resources(dir, out_dir)) {
+        || !pack_resources(dir, out_dir)
+        || !pack_sounds(dir, out_dir)
+        || !pack_music(dir, out_dir)) {
         return 0;
     }
     if ((texts = read_file(dir, "texts.txt", &size)) == NULL) {
@@ -1376,7 +1574,6 @@ int project_pack(const char *dir)
     }
     memset(defines, 0, sizeof(defines));
     memset(vars, 0, sizeof(vars));
-    memset(priority, 0, sizeof(priority));
     wb_init(&b);
     defines_build(&b, defines, 70);
     if (!write_buffer(out_dir, "DEFINES.ITD", &b)) {
@@ -1387,7 +1584,7 @@ int project_pack(const char *dir)
     if (!write_buffer(out_dir, "VARS.ITD", &b)) {
         return 0;
     }
-    return write_file(out_dir, "Priority.ITD", priority, sizeof(priority));
+    return 1;
 }
 
 /* ---- reading PROJECT.INI at start-up (game.c) ---------------------------- */

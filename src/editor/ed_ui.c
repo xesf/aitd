@@ -24,7 +24,7 @@
 const struct ed_viewer *const g_ed_viewers[] = {
     &ed_view_game, &ed_view_pictures, &ed_view_models, &ed_view_fonts, &ed_view_texts,
     &ed_view_life, &ed_view_vars, &ed_view_rooms, &ed_view_cameras,
-    &ed_view_masks, &ed_view_objects, &ed_view_tracks
+    &ed_view_masks, &ed_view_objects, &ed_view_tracks, &ed_view_sounds
 };
 const int g_ed_viewer_count = (int)(sizeof(g_ed_viewers) / sizeof(g_ed_viewers[0]));
 

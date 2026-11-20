@@ -260,6 +260,9 @@ const struct game_profile *game_detect(void)
         project.boot_new_game = NULL;
         project.menu_style = MENU_STYLE_NONE;
         project.menu_music = -1;
+        /* music/NNN.mid packed as MUSIC.PAK: General MIDI by the host */
+        project.music_source = MUSIC_MIDI;
+        project.music_pak = "MUSIC.PAK";
         project.sequence_names = NULL;
         project.sequence_count = 0;
         s_current = &project;

@@ -85,6 +85,21 @@ enum { PROJECT_GLYPH = 16 };
 int project_font_load(const char *dir, u8 *cells, int *cw, int *ch);
 int project_font_save(const char *dir, const u8 *cells, int cw, int ch);
 
+/* A WAVE file: PCM, 8 or 16 bit, mono or stereo. 0, with the reason in
+ * `why`, when it is not one the pack step takes. project_wav_mono8 makes
+ * it mono 8 bit unsigned, as a WAVE file in `out` and, when pcm is not
+ * NULL, as samples (malloc'd) with their count and rate. */
+struct project_wav {
+    int format, channels, bits;
+    u32 rate, frames;
+    const u8 *data;
+    u32 data_size;
+    char why[80];
+};
+int project_wav_info(const u8 *wav, u32 size, struct project_wav *info);
+int project_wav_mono8(const u8 *wav, u32 size, struct wbuf *out, u8 **pcm, u32 *frames,
+                      u32 *rate);
+
 /* texts.txt, as a text table (writer.h). */
 int project_texts_load(const char *dir, struct wr_text_table *table);
 int project_texts_save(const char *dir, const struct wr_text_table *table);
