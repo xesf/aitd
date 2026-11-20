@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "aitd.h"
+#include "body.h"
 #include "platform.h"
 #include "world.h"
 #include "editor/project.h"
@@ -31,6 +32,8 @@ struct check {
     int errors, warnings;
     u8 has_life[MAX_N], has_track[MAX_N], has_body[MAX_N], has_anim[MAX_N];
     u8 has_sound[MAX_N], has_music[MAX_N];
+    s16 body_bones[MAX_N], anim_bones[MAX_N];     /* -1: not known; 0: a static body */
+    s16 script_body[MAX_N];             /* the body of an object running it, or -1 */
     int texts[MAX_N * 4], text_count;
     int floor_rooms[MAX_FLOORS];        /* -1: no such floor */
 };
@@ -40,6 +43,16 @@ static void say(struct check *c, int error, const char *where, const char *fmt, 
     char what[160];
 
     snprintf(what, sizeof(what), fmt, a, b);
+    if (error) {
+        c->errors++;
+    } else {
+        c->warnings++;
+    }
+    c->report(error, where, what, c->user);
+}
+
+static void say_text(struct check *c, int error, const char *where, const char *what)
+{
     if (error) {
         c->errors++;
     } else {
@@ -269,6 +282,81 @@ static void place(struct check *c, const char *where, int floor, int room)
     }
 }
 
+/* ---- bodies and animations ---------------------------------------------- */
+
+static u8 *read_whole(const char *dir, const char *name, u32 *size)
+{
+    char path[1200];
+    FILE *f;
+    long n;
+    u8 *data;
+
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    if ((f = fopen(path, "rb")) == NULL) {
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    data = malloc((size_t)(n > 0 ? n : 1));
+    if (data != NULL && fread(data, 1, (size_t)n, f) != (size_t)n) {
+        free(data);
+        data = NULL;
+    }
+    fclose(f);
+    *size = (u32)n;
+    return data;
+}
+
+/* Each body's bones (an OBJ file is imported as the pack step does, so
+ * one that does not import is an error here) and each animation's. */
+static void bones(struct check *c)
+{
+    char name[64];
+    struct body info;
+    struct wbuf b;
+    u32 size;
+    u8 *data;
+    int i;
+
+    for (i = 0; i < MAX_N; i++) {
+        c->body_bones[i] = c->anim_bones[i] = -1;
+        if (c->has_body[i]) {
+            data = NULL;
+            snprintf(name, sizeof(name), "bodies/%03d.obj", i);
+            if (exists(c->dir, name)) {
+                wb_init(&b);
+                if (project_obj_body(c->dir, name, &b)) {
+                    data = b.data;
+                    size = (u32)b.size;
+                } else {
+                    /* project_error() is "name: what" */
+                    const char *what = project_error();
+                    size_t n = strlen(name);
+
+                    say_text(c, 1, name, strncmp(what, name, n) == 0 && what[n] == ':'
+                                         ? what + n + 2 : what);
+                    wb_free(&b);
+                }
+            } else {
+                snprintf(name, sizeof(name), "bodies/%03d.body", i);
+                data = read_whole(c->dir, name, &size);
+            }
+            if (data != NULL && body_parse(data, size, &info)) {
+                c->body_bones[i] = (s16)((info.flags & 2) ? info.bone_count : 0);
+            }
+            free(data);
+        }
+        if (c->has_anim[i]) {
+            snprintf(name, sizeof(name), "anims/%03d.anim", i);
+            if ((data = read_whole(c->dir, name, &size)) != NULL && size >= 4) {
+                c->anim_bones[i] = (s16)(data[2] | data[3] << 8);
+            }
+            free(data);
+        }
+    }
+}
+
 /* ---- the objects -------------------------------------------------------- */
 
 static void objects(struct check *c)
@@ -277,6 +365,9 @@ static void objects(struct check *c)
     int n = project_objects_load(c->dir, o, MAX_N), i;
     char where[48];
 
+    for (i = 0; i < MAX_N; i++) {
+        c->script_body[i] = -1;
+    }
     if (n < 0) {
         say(c, 1, "objects.txt", "does not read", 0, 0);
         return;
@@ -288,6 +379,18 @@ static void objects(struct check *c)
         }
         if (o[i].anim >= 0 && !in(c->has_anim, o[i].anim)) {
             say(c, 1, where, "has animation %d, which anims/ has not", o[i].anim, 0);
+        } else if (o[i].anim >= 0 && o[i].body >= 0 && in(c->has_body, o[i].body)
+                   && c->body_bones[o[i].body] > 0 && c->anim_bones[o[i].anim] >= 0
+                   && c->anim_bones[o[i].anim] != c->body_bones[o[i].body]) {
+            char what[120];
+
+            snprintf(what, sizeof(what), "has animation %d, of %d bones, for body %d, of %d",
+                     o[i].anim, c->anim_bones[o[i].anim], o[i].body, c->body_bones[o[i].body]);
+            say_text(c, 1, where, what);
+        }
+        if (o[i].life >= 0 && o[i].life < MAX_N && o[i].body >= 0 && o[i].body < MAX_N
+            && c->script_body[o[i].life] < 0) {
+            c->script_body[o[i].life] = (s16)o[i].body;
         }
         if (o[i].life >= 0 && !in(c->has_life, o[i].life)) {
             say(c, 1, where, "runs script %d, which life/ has not", o[i].life, 0);
@@ -350,6 +453,22 @@ static void need(struct check *c, const char *where, const u8 *set, int n, const
     }
 }
 
+/* An animation a script plays on its own object, against the body of an
+ * object that runs the script (objects.txt). */
+static void anim_fits(struct check *c, const char *where, int script, int anim)
+{
+    int body = script >= 0 && script < MAX_N ? c->script_body[script] : -1;
+    char what[120];
+
+    if (anim < 0 || anim >= MAX_N || body < 0 || c->body_bones[body] <= 0 || c->anim_bones[anim] < 0
+        || c->anim_bones[anim] == c->body_bones[body]) {
+        return;
+    }
+    snprintf(what, sizeof(what), "plays animation %d, of %d bones, on body %d, of %d", anim,
+             c->anim_bones[anim], body, c->body_bones[body]);
+    say_text(c, 1, where, what);
+}
+
 static void script_refs(struct check *c, const char *text, int script)
 {
     const char *p = text;
@@ -357,12 +476,13 @@ static void script_refs(struct check *c, const char *text, int script)
 
     while (p != NULL && *p != '\0') {
         char name[32], where[48];
-        int v[16], n, k = 0, i;
+        int v[16], n, k = 0, i, other = 0;
 
         while (*p == ' ' || *p == '\t') {
             p++;
         }
         if (p[0] == 'o' && isdigit((unsigned char)p[1])) {
+            other = 1;          /* about another object, whose body is not known here */
             while (*p != '.' && *p != '\0' && *p != '\n') {
                 p++;            /* oN. */
             }
@@ -382,6 +502,9 @@ static void script_refs(struct check *c, const char *text, int script)
 
             for (i = 0; i < count && i < n; i++) {
                 need(c, where, c->has_anim, v[i], "animation");
+                if (!other) {
+                    anim_fits(c, where, script, v[i]);
+                }
             }
         } else if (strcmp(name, "ANIM_SAMPLE") == 0 && n >= 2) {
             need(c, where, c->has_sound, v[0], "sound");
@@ -485,6 +608,7 @@ int project_check(const char *dir, void (*report)(int error, const char *where, 
         say(&c, 1, "project.ini", "is missing", 0, 0);
     }
     inventory(&c);
+    bones(&c);
     menu_texts(&c);
     floors(&c, start_floor, start_room);
     objects(&c);

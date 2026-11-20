@@ -6,10 +6,11 @@
  * of the selected animation, or plays the animation frame to frame. The
  * side panel changes the key frame: its time, how far it steps, and the
  * angles of the selected bone (1024 a turn; bone 0 takes the object's own
- * angles in the game). Under them are the bodies (bodies/NNN.body, or a
- * static NNN.obj), the animations (anims/NNN.anim) and the key frames;
- * Add frame copies the selected one after it, New anim copies the
- * selected animation as the next number. Save writes the animation; a
+ * angles in the game). Under them are the bodies (bodies/NNN.body, or
+ * NNN.obj with or without bones), the animations (anims/NNN.anim) and the
+ * key frames; Add frame copies the selected one after it, New anim copies
+ * the selected animation as the next number, or makes one frame of the
+ * selected body standing when that animation's bones are not its. Save writes the animation; a
  * game reads animations when it starts, so Build and play starts it again.
  *
  * Animations are the engine's format (docs/formats.md, "Animations"): a
@@ -248,29 +249,66 @@ static void delete_frame(void)
     changed();
 }
 
+/* The selected body's bone count, 0 when it is a static one. */
+static int body_bones(void)
+{
+    struct body info;
+
+    if (s_body == NULL || !body_parse(s_body, s_body_size, &info) || !(info.flags & 2)) {
+        return 0;
+    }
+    return info.bone_count;
+}
+
+/* A copy of the selected animation as the next number; or, when its
+ * bones are not the selected body's, one frame of that body standing
+ * still, to pose from. */
 static void new_anim(void)
 {
     char path[1200], dir[1200];
     FILE *f;
     int n = s_anim_count > 0 ? s_anims[s_anim_count - 1] + 1 : 0;
+    int bones = body_bones(), rest = bones > 0 && bones != anim_bones();
+    u8 *data = s_anim;
+    u32 size = s_anim_size;
 
-    if (s_anim == NULL || n >= MAX_FILES) {
+    if ((s_anim == NULL && !rest) || n >= MAX_FILES) {
         return;
+    }
+    if (rest) {
+        size = 4 + (u32)(bones + 1) * 8;
+        if ((data = calloc(1, size)) == NULL) {
+            return;
+        }
+        data[0] = 1;                    /* one frame */
+        data[2] = (u8)bones;
+        data[4] = 60;                   /* a second */
     }
     save_anim();
     snprintf(dir, sizeof(dir), "%s/anims", project_dir());
     platform_make_dir(dir);
     snprintf(path, sizeof(path), "%s/anims/%03d.anim", project_dir(), n);
-    if ((f = fopen(path, "wb")) == NULL) {
+    if ((f = fopen(path, "wb")) != NULL) {
+        fwrite(data, 1, size, f);
+        fclose(f);
+    }
+    if (data != s_anim) {
+        free(data);
+    }
+    if (f == NULL) {
+        snprintf(s_status, sizeof(s_status), "Cannot write anims/%03d.anim", n);
         return;
     }
-    fwrite(s_anim, 1, s_anim_size, f);
-    fclose(f);
     scan();
     s_anim_row = s_anim_count - 1;
     ed_list_follow(&s_anim_row);
     load_anim(n);
-    snprintf(s_status, sizeof(s_status), "New anims/%03d.anim, a copy", n);
+    if (rest) {
+        snprintf(s_status, sizeof(s_status), "New anims/%03d.anim: body %03d standing, %d bones", n,
+                 s_body_loaded, bones);
+    } else {
+        snprintf(s_status, sizeof(s_status), "New anims/%03d.anim, a copy", n);
+    }
 }
 
 /* ---- the view ------------------------------------------------------------- */

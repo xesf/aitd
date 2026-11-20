@@ -260,9 +260,29 @@ or darker by the way it faces: a material named after one of them, or
 with words like `red`, `blue`, `wood`, takes it; otherwise the nearest
 ramp to its `Kd` colour.
 
-Animated bodies, with bones, are still the engine's format
-(`bodies/NNN.body`); the kit's figure is one. Its animations are
-`anims/NNN.anim`.
+An OBJ file can have bones too, and then the body is animated. Declare
+each bone on a line of its own, a parent before its children:
+
+```
+# aitd bone body - 0 0 0
+# aitd bone arm body 0.3 1.4 0
+# aitd bone hand arm 0.3 0.8 0
+```
+
+That is the bone's name, its parent's name (`-` for the first bone, the
+root) and its pivot, the point it turns about, in the file's
+coordinates. The root turns about the model's origin, whatever its line
+says, and takes the object's own angles in the game; up to 32 bones.
+The faces after a group line (`g name` or `o name`) belong to the bone
+of that name, and a point belongs to the bone of the first face that
+uses it. A face whose points are in two bones stretches between them as
+they turn. A group that names no bone is an error.
+
+The engine's own format (`bodies/NNN.body`) works as well; the kit's
+figure is one. Animations are `anims/NNN.anim`, and an animation has an
+angle for each bone of the body it plays on: the check reports an
+object, or a script, that plays an animation with another number of
+bones on its body.
 
 In a project, the editor's Models tab shows the bodies, the animations
 and the selected animation's key frames, with the body in the pose of
@@ -270,7 +290,9 @@ the selected frame (the wheel turns it; **Play** runs the frames). The
 side panel changes the frame's time (1/60 s), its step (how far the
 object moves during it) and the selected bone's angles, 1024 a turn.
 **Add frame** copies the frame after it, **Delete frame** removes it and
-**New anim** copies the animation as the next number. Bone 0 takes the
+**New anim** copies the animation as the next number. When the
+animation's bones are not the selected body's, **New anim** makes one
+frame of that body standing still instead, to pose from. Bone 0 takes the
 object's own angles in the game. A game reads animations when it starts,
 so **Build and play** starts it again.
 
@@ -375,5 +397,8 @@ named here; the check warns when one is missing.
 
 ## What is not there yet
 
-- Animated bodies other than the kit's figure, except by writing the
-  engine's format by hand.
+
+- Textures: an OBJ file's texture coordinates and pictures are ignored,
+  and every face is one flat colour.
+- Pictures of the project's own for the menus and the inventory: they
+  are the kit's window frame on black.

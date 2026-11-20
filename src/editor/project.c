@@ -1353,7 +1353,20 @@ static int pack_music(const char *dir, const char *out_dir)
 
 /* ---- bodies from OBJ files ------------------------------------------------- */
 
-enum { OBJ_POINTS = 400, OBJ_FACES = 400, OBJ_MATERIALS = 32 };
+enum { OBJ_POINTS = 400, OBJ_FACES = 400, OBJ_MATERIALS = 32, OBJ_BONES = 32 };
+
+struct obj_face {
+    int n, idx[16], ramp, bone;
+};
+
+/* "# aitd bone <name> <parent> <x> <y> <z>": a bone, its parent by name
+ * ("-" for the first one, the root) and its pivot in the file's
+ * coordinates. */
+struct obj_bone {
+    char name[48];
+    int parent;
+    s16 pivot[3];
+};
 
 struct obj_material {
     char name[48];
@@ -1426,6 +1439,165 @@ static void read_mtl(const char *dir, const char *name, struct obj_material *m, 
     free(text);
 }
 
+/* A polygon in a shade of its ramp, lit from above and the front, by its
+ * points `pts` (the rest pose); `at` are the indices it writes. */
+static void obj_face_write(struct wbuf *out, const s16 (*pts)[3], const struct obj_face *f,
+                           const int *at)
+{
+    const s16 *a = pts[f->idx[0]], *c1 = pts[f->idx[1]], *c2 = pts[f->idx[2]];
+    float u[3], v[3], n[3], len, light;
+    int shade, k;
+
+    for (k = 0; k < 3; k++) {
+        u[k] = (float)(c1[k] - a[k]);
+        v[k] = (float)(c2[k] - a[k]);
+    }
+    n[0] = u[1] * v[2] - u[2] * v[1];
+    n[1] = u[2] * v[0] - u[0] * v[2];
+    n[2] = u[0] * v[1] - u[1] * v[0];
+    len = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+    light = len > 0 ? (-n[1] * 0.8f - n[2] * 0.5f + n[0] * 0.3f) : 0;
+    light = len > 0 ? light / (float)sqrt(len) : 0;
+    shade = 9 + (int)(light * 5.0f);
+    shade = shade < 3 ? 3 : shade > 15 ? 15 : shade;
+    wb_u8(out, 1);                      /* polygon */
+    wb_u8(out, (u8)f->n);
+    wb_u8(out, 0);                      /* flat */
+    wb_u8(out, (u8)(KIT_RAMP_BASE + f->ramp * 16 + shade));
+    /* the file's front faces wind the other way on screen once y is down */
+    for (k = f->n - 1; k >= 0; k--) {
+        wb_u16(out, (u16)(at[k] * 6));
+    }
+}
+
+static int obj_bone_line(const char *p, struct obj_bone *bones, int *count, float scale,
+                         const char *name)
+{
+    char bone[48], parent[48], what[120];
+    float x, y, z;
+    int i;
+
+    if (sscanf(p, "%47s %47s %f %f %f", bone, parent, &x, &y, &z) != 5) {
+        error("has a bone line that is not \"# aitd bone <name> <parent> <x> <y> <z>\"", name);
+        return 0;
+    }
+    if (*count == OBJ_BONES) {
+        error("has more than 32 bones", name);
+        return 0;
+    }
+    for (i = 0; i < *count && strcmp(bones[i].name, parent) != 0; i++) {
+    }
+    if (*count == 0 ? strcmp(parent, "-") != 0 : i == *count) {
+        snprintf(what, sizeof(what), *count == 0 ? "has bone %s first, which needs the parent -"
+                                                 : "has bone %s before its parent", bone);
+        error(what, name);
+        return 0;
+    }
+    snprintf(bones[*count].name, sizeof(bones[*count].name), "%s", bone);
+    bones[*count].parent = *count == 0 ? -1 : i;
+    bones[*count].pivot[0] = (s16)(x * scale);
+    bones[*count].pivot[1] = (s16)(-y * scale);
+    bones[*count].pivot[2] = (s16)(z * scale);
+    if (*count == 0) {
+        /* the engine turns the root about the object's position */
+        bones[0].pivot[0] = bones[0].pivot[1] = bones[0].pivot[2] = 0;
+    }
+    (*count)++;
+    return 1;
+}
+
+/* An animated body (the kit's figure is one, kit.c): each bone's points
+ * relative to its pivot, its children's pivots first. A point belongs
+ * to the bone of the first face that uses it; a face whose points are in
+ * two bones stretches between them as they turn. */
+static int obj_boned_body(struct wbuf *out, const char *name, const s16 (*pts)[3], int np,
+                          const struct obj_face *faces, int nf, const struct obj_bone *bones,
+                          int nb, const s16 *box)
+{
+    static int owner[OBJ_POINTS], index_of[OBJ_POINTS];
+    static s16 local[OBJ_POINTS + OBJ_BONES + 1][3];
+    int first[OBJ_BONES], count[OBJ_BONES], joint[OBJ_BONES];
+    int i, k, b, c, total = 1;
+
+    for (i = 0; i < np; i++) {
+        owner[i] = -1;
+    }
+    for (i = 0; i < nf; i++) {
+        for (k = 0; k < faces[i].n; k++) {
+            if (owner[faces[i].idx[k]] < 0) {
+                owner[faces[i].idx[k]] = faces[i].bone;
+            }
+        }
+    }
+    /* point 0: the root's pivot, the object's position */
+    local[0][0] = local[0][1] = local[0][2] = 0;
+    joint[0] = 0;
+    for (b = 0; b < nb; b++) {
+        first[b] = b == 0 ? 0 : total;
+        for (c = 1; c < nb; c++) {
+            if (bones[c].parent == b) {
+                joint[c] = total;
+                for (k = 0; k < 3; k++) {
+                    local[total][k] = (s16)(bones[c].pivot[k] - bones[b].pivot[k]);
+                }
+                total++;
+            }
+        }
+        for (i = 0; i < np; i++) {
+            if (owner[i] == b) {
+                if (total >= OBJ_POINTS) {
+                    error("has more than 400 points with its bones' joints", name);
+                    return 0;
+                }
+                index_of[i] = total;
+                for (k = 0; k < 3; k++) {
+                    local[total][k] = (s16)(pts[i][k] - bones[b].pivot[k]);
+                }
+                total++;
+            }
+        }
+        count[b] = total - first[b];
+    }
+    wb_u16(out, 3);                     /* sorted, animated */
+    for (k = 0; k < 6; k++) {
+        wb_u16(out, (u16)box[k]);
+    }
+    wb_u16(out, 8);                     /* the animation state */
+    for (i = 0; i < 8; i++) {
+        wb_u8(out, 0);
+    }
+    wb_u16(out, (u16)total);
+    for (i = 0; i < total; i++) {
+        for (k = 0; k < 3; k++) {
+            wb_u16(out, (u16)local[i][k]);
+        }
+    }
+    wb_u16(out, (u16)nb);
+    for (b = 0; b < nb; b++) {
+        wb_u16(out, (u16)(b * 16));
+    }
+    for (b = 0; b < nb; b++) {
+        wb_u16(out, (u16)(first[b] * 6));
+        wb_u16(out, (u16)count[b]);
+        wb_u16(out, (u16)(joint[b] * 6));
+        wb_u8(out, bones[b].parent < 0 ? 0xff : (u8)bones[b].parent);
+        wb_u8(out, (u8)b);
+        for (i = 0; i < 4; i++) {
+            wb_u16(out, 0);             /* rotate, no angles */
+        }
+    }
+    wb_u16(out, (u16)nf);
+    for (i = 0; i < nf; i++) {
+        int at[16];
+
+        for (k = 0; k < faces[i].n; k++) {
+            at[k] = index_of[faces[i].idx[k]];
+        }
+        obj_face_write(out, pts, &faces[i], at);
+    }
+    return 1;
+}
+
 /* bodies/NNN.obj: points ("v x y z"), polygons ("f a b c ...", 1 based,
  * negative from the end, "a/t/n" taken as a) and materials ("usemtl",
  * the colours of "mtllib"). y points up in the file and down in the
@@ -1435,12 +1607,14 @@ static void read_mtl(const char *dir, const char *name, struct obj_material *m, 
 int project_obj_body(const char *dir, const char *name, struct wbuf *out)
 {
     static s16 pts[OBJ_POINTS][3];
-    static struct { int n, idx[16], ramp; } faces[OBJ_FACES];
+    static struct obj_face faces[OBJ_FACES];
     static struct obj_material mats[OBJ_MATERIALS];
+    static struct obj_bone bones[OBJ_BONES];
     u32 size;
     u8 *text = read_file(dir, name, &size);
     const char *p = (const char *)text;
-    int np = 0, nf = 0, nm = 0, ramp = KIT_SKIN, i, k;
+    int np = 0, nf = 0, nm = 0, nb = 0, bone = 0, ramp = KIT_SKIN, i, k;
+    char group[48] = "";
     float scale = 1000.0f;
     s16 b[6] = { 32767, -32767, 32767, -32767, 32767, -32767 };
 
@@ -1453,6 +1627,15 @@ int project_obj_body(const char *dir, const char *name, struct wbuf *out)
 
         if (sscanf(p, "# aitd scale %f", &x) == 1) {
             scale = x;
+        } else if (strncmp(p, "# aitd bone ", 12) == 0) {
+            if (!obj_bone_line(p + 12, bones, &nb, scale, name)) {
+                free(text);
+                return 0;
+            }
+        } else if ((p[0] == 'g' || p[0] == 'o') && p[1] == ' ') {
+            group[0] = '\0';
+            sscanf(p + 2, "%47s", group);
+            bone = -1;          /* found once the faces need it */
         } else if (strncmp(p, "mtllib ", 7) == 0) {
             char lib[200], path[260];
             const char *slash = strrchr(name, '/');
@@ -1508,8 +1691,21 @@ int project_obj_body(const char *dir, const char *name, struct wbuf *out)
                 }
             }
             if (n >= 3) {
+                if (bone < 0) {
+                    for (bone = 0; bone < nb && strcmp(bones[bone].name, group) != 0; bone++) {
+                    }
+                    if (bone == nb && nb > 0) {
+                        char what[100];
+
+                        snprintf(what, sizeof(what), "has faces in group %s, which no bone is", group);
+                        error(what, name);
+                        free(text);
+                        return 0;
+                    }
+                }
                 faces[nf].n = n;
                 faces[nf].ramp = ramp;
+                faces[nf].bone = bone < nb ? bone : 0;
                 nf++;
             }
         }
@@ -1521,11 +1717,22 @@ int project_obj_body(const char *dir, const char *name, struct wbuf *out)
         error("has no points or no faces", name);
         return 0;
     }
+    for (i = 0; i < nf; i++) {
+        for (k = 0; k < faces[i].n; k++) {
+            if (faces[i].idx[k] < 0 || faces[i].idx[k] >= np) {
+                error("has a face with a point it does not have", name);
+                return 0;
+            }
+        }
+    }
     for (i = 0; i < np; i++) {
         for (k = 0; k < 3; k++) {
             b[k * 2] = pts[i][k] < b[k * 2] ? pts[i][k] : b[k * 2];
             b[k * 2 + 1] = pts[i][k] > b[k * 2 + 1] ? pts[i][k] : b[k * 2 + 1];
         }
+    }
+    if (nb > 0) {
+        return obj_boned_body(out, name, (const s16 (*)[3])pts, np, faces, nf, bones, nb, b);
     }
     wb_u16(out, 1);                     /* sorted, static */
     for (k = 0; k < 6; k++) {
@@ -1540,37 +1747,12 @@ int project_obj_body(const char *dir, const char *name, struct wbuf *out)
     }
     wb_u16(out, (u16)nf);
     for (i = 0; i < nf; i++) {
-        /* light from above and the front: a shade of the ramp */
-        const s16 *a = pts[faces[i].idx[0]], *c1 = pts[faces[i].idx[1]], *c2 = pts[faces[i].idx[2]];
-        float u[3], v[3], n[3], len, light;
-        int shade;
+        int at[16];
 
-        for (k = 0; k < 3; k++) {
-            u[k] = (float)(c1[k] - a[k]);
-            v[k] = (float)(c2[k] - a[k]);
+        for (k = 0; k < faces[i].n; k++) {
+            at[k] = faces[i].idx[k];
         }
-        n[0] = u[1] * v[2] - u[2] * v[1];
-        n[1] = u[2] * v[0] - u[0] * v[2];
-        n[2] = u[0] * v[1] - u[1] * v[0];
-        len = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
-        light = len > 0 ? (-n[1] * 0.8f - n[2] * 0.5f + n[0] * 0.3f) : 0;
-        light = len > 0 ? light / (float)sqrt(len) : 0;
-        shade = 9 + (int)(light * 5.0f);
-        shade = shade < 3 ? 3 : shade > 15 ? 15 : shade;
-        wb_u8(out, 1);                  /* polygon */
-        wb_u8(out, (u8)faces[i].n);
-        wb_u8(out, 0);                  /* flat */
-        wb_u8(out, (u8)(KIT_RAMP_BASE + faces[i].ramp * 16 + shade));
-        /* the file's front faces wind the other way on screen once y is down */
-        for (k = faces[i].n - 1; k >= 0; k--) {
-            int at = faces[i].idx[k];
-
-            if (at < 0 || at >= np) {
-                error("has a face with a point it does not have", name);
-                return 0;
-            }
-            wb_u16(out, (u16)(at * 6));
-        }
+        obj_face_write(out, (const s16 (*)[3])pts, &faces[i], at);
     }
     return 1;
 }

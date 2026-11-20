@@ -73,6 +73,11 @@ in the `VERSION` file, and `aitd --version` prints it.
   inventory, both in a window frame the kit draws. A new project has
   their texts, and the check warns when one is missing. Quit in the
   in-game menu goes back to the title menu.
+- A project's OBJ bodies can have bones (`# aitd bone` lines and
+  groups), which makes them animated bodies. In the editor, New anim
+  makes a standing frame for a body whose bones the animation does not
+  fit, and the check reports an animation played on a body with another
+  number of bones, and an OBJ file that does not import.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the
