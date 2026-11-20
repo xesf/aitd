@@ -180,6 +180,19 @@ change to objects or texts starts the game again from its start room.
 The editor writes `objects.txt` and `texts.txt` again when it saves,
 without their comments.
 
+## Change scripts in the editor
+
+In a project, the editor's Life tab shows the project's scripts and the
+objects that run each one. Click the text to type in it; Escape lets go
+of the keyboard, so that Tab and the number keys switch tabs again. Each
+change is assembled at once: the first line that does not assemble is
+lit, and the reason is under the text.
+
+**New** makes the next script. Choosing another script, or leaving the
+tab, saves the one you were changing. **Build and play** saves it,
+builds the project and reloads the floor; the game reads the scripts
+again when it runs (F5 in the Game tab).
+
 ## Change rooms in the editor
 
 While a project plays, F10 opens the editor. Its Rooms tab shows the

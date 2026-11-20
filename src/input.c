@@ -135,7 +135,19 @@ static void harness_input(void)
                 case '6': case '7': case '8': case '9':
                     scancode = 0x02 + (*k - '1'); break;
                 case '0': scancode = 0x0b; break;
-                default: break;
+                default:
+                    /* capitals type that letter with Shift held */
+                    if (*k >= 'A' && *k <= 'Z') {
+                        static const u8 letters[26] = {
+                            0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25,
+                            0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13, 0x1f, 0x14, 0x16, 0x2f,
+                            0x11, 0x2d, 0x15, 0x2c
+                        };
+
+                        scancode = letters[*k - 'A'];
+                        run = 1;
+                    }
+                    break;
                 }
             }
         }

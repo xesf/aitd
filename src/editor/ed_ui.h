@@ -86,6 +86,10 @@ struct wr_text_table *ed_texts(void);
 void ed_texts_changed(void);
 /* Save, Build and play and Revert buttons from x, y; the y under them. */
 s16 ed_floor_buttons(s16 x, s16 y);
+/* The life viewer of a project (ed_script.c): drawn on tab `tab`. */
+void ed_script_draw(int tab);
+void ed_script_key(int scancode);
+void ed_script_close(void);
 /* Opens the life viewer on a script. */
 void ed_life_show(int script);
 
@@ -217,6 +221,22 @@ int ed_focused(void);
  * The choice made in the open list lands in *selected during
  * ed_overlays, so the viewer sees it in the next frame. */
 int ed_choice(s16 x, s16 y, s16 width, const char *const *items, int count, int *selected);
+/* A text of many lines to edit: a click gives it the keyboard, and then
+ * it takes every key (Escape gives the keyboard back): the arrows, Home,
+ * End, PgUp, PgDn, Enter, Backspace, Delete, Tab (two spaces) and the
+ * characters. The wheel scrolls it. `changed` is set when the text
+ * changes and left for the caller to clear; `error_line` (from 1) is lit. */
+struct ed_textarea {
+    char *text;                 /* malloc'd, NUL terminated */
+    size_t capacity;
+    size_t cursor;              /* a byte offset */
+    int first;                  /* the first line shown */
+    int error_line;
+    int changed;
+};
+void ed_textarea_set(struct ed_textarea *t, const char *text);
+void ed_textarea(s16 x1, s16 y1, s16 x2, s16 y2, struct ed_textarea *t);
+
 /* Draws the open drop-down over the screen; last thing in a frame. */
 void ed_overlays(void);
 

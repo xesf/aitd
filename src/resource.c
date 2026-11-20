@@ -310,6 +310,17 @@ void hqr_set_file(struct hqr_resource *cache, const char *name)
     snprintf(cache->pak_name, sizeof(cache->pak_name), "%s.PAK", name);
 }
 
+void hqr_flush(struct hqr_resource *cache)
+{
+    int i;
+
+    for (i = 0; cache != NULL && i < cache->entry_count; i++) {
+        mem_free(cache->entries[i]);
+        cache->entries[i] = NULL;
+        cache->sizes[i] = 0;
+    }
+}
+
 /* 0x41991a - same shape with no backing container, used once at 0x407581. */
 struct hqr_resource *hqr_init_resource_raw(u32 byte_size, s16 entries)
 {

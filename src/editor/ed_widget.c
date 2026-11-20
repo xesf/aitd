@@ -14,6 +14,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "aitd.h"
@@ -36,6 +37,9 @@ static s16 s_last_held;
 static char *s_focus;           /* the text field that has the keyboard */
 static size_t s_focus_size;
 static char *s_entered;         /* the field Enter was pressed in */
+
+static struct ed_textarea *s_area;     /* the text area that has the keyboard */
+static int s_area_follow;       /* scroll it to the cursor */
 
 static int *s_drag;             /* the number being dragged */
 static int s_drag_start, s_drag_x;
@@ -79,6 +83,9 @@ void ed_input_frame(void)
     }
     if (g_ed_mouse.pressed && s_focus != NULL) {
         s_focus = NULL;     /* a field that is clicked again takes it back */
+    }
+    if (g_ed_mouse.pressed && s_area != NULL) {
+        s_area = NULL;
     }
 }
 
@@ -220,11 +227,17 @@ static char key_char(int sc, int shift)
     return shift ? upper[sc] : lower[sc];
 }
 
+static void area_key(int sc);
+
 int ed_focus_key(int sc)
 {
     size_t n;
     char c;
 
+    if (s_area != NULL && sc != 0) {
+        area_key(sc);
+        return 1;
+    }
     if (s_focus == NULL) {
         return 0;
     }
@@ -249,7 +262,199 @@ int ed_focus_key(int sc)
 
 int ed_focused(void)
 {
-    return s_focus != NULL;
+    return s_focus != NULL || s_area != NULL;
+}
+
+/* ---- the text area -------------------------------------------------------- */
+
+void ed_textarea_set(struct ed_textarea *t, const char *text)
+{
+    size_t n = strlen(text);
+
+    if (t->capacity < n + 1) {
+        char *bigger = realloc(t->text, n + 256);
+
+        if (bigger == NULL) {
+            return;
+        }
+        t->text = bigger;
+        t->capacity = n + 256;
+    }
+    memcpy(t->text, text, n + 1);
+    t->cursor = 0;
+    t->first = 0;
+    t->changed = 0;
+}
+
+static size_t line_start(const char *s, size_t at)
+{
+    while (at > 0 && s[at - 1] != '\n') {
+        at--;
+    }
+    return at;
+}
+
+static size_t line_end(const char *s, size_t at)
+{
+    while (s[at] != '\0' && s[at] != '\n') {
+        at++;
+    }
+    return at;
+}
+
+static int line_of(const char *s, size_t at)
+{
+    int line = 0;
+    size_t i;
+
+    for (i = 0; i < at; i++) {
+        line += s[i] == '\n';
+    }
+    return line;
+}
+
+/* The offset of column col of line n, the column clamped to the line. */
+static size_t offset_of(const char *s, int n, int col)
+{
+    size_t at = 0, end;
+
+    while (n > 0 && s[at] != '\0') {
+        n -= s[at++] == '\n';
+    }
+    end = line_end(s, at);
+    return at + ((size_t)col < end - at ? (size_t)col : end - at);
+}
+
+static void area_insert(struct ed_textarea *t, const char *add, size_t n)
+{
+    size_t len = strlen(t->text);
+
+    if (len + n + 1 > t->capacity) {
+        char *bigger = realloc(t->text, len + n + 1024);
+
+        if (bigger == NULL) {
+            return;
+        }
+        t->text = bigger;
+        t->capacity = len + n + 1024;
+    }
+    memmove(t->text + t->cursor + n, t->text + t->cursor, len - t->cursor + 1);
+    memcpy(t->text + t->cursor, add, n);
+    t->cursor += n;
+    t->changed = 1;
+}
+
+static void area_key(int sc)
+{
+    struct ed_textarea *t = s_area;
+    const char *s = t->text;
+    size_t at = t->cursor, len = strlen(s);
+    int col = (int)(at - line_start(s, at)), line = line_of(s, at);
+    char c;
+
+    switch (sc) {
+    case KEY_ESC: s_area = NULL; return;
+    case ED_KEY_LEFT: if (at > 0) at--; break;
+    case ED_KEY_RIGHT: if (at < len) at++; break;
+    case ED_KEY_UP: if (line > 0) at = offset_of(s, line - 1, col); break;
+    case ED_KEY_DOWN: at = offset_of(s, line + 1, col); break;
+    case ED_KEY_PGUP: at = offset_of(s, line > 20 ? line - 20 : 0, col); break;
+    case ED_KEY_PGDN: at = offset_of(s, line + 20, col); break;
+    case ED_KEY_HOME: at = line_start(s, at); break;
+    case ED_KEY_END: at = line_end(s, at); break;
+    case ED_KEY_ENTER: area_insert(t, "\n", 1); s_area_follow = 1; return;
+    case 0x0f: area_insert(t, "  ", 2); s_area_follow = 1; return;     /* Tab */
+    case KEY_BACKSPACE:
+        if (at > 0) {
+            memmove(t->text + at - 1, t->text + at, len - at + 1);
+            at--;
+            t->changed = 1;
+        }
+        break;
+    case KEY_DELETE:
+        if (at < len) {
+            memmove(t->text + at, t->text + at + 1, len - at);
+            t->changed = 1;
+        }
+        break;
+    default:
+        if ((c = key_char(sc, g_key_run)) != 0) {
+            area_insert(t, &c, 1);
+            s_area_follow = 1;
+        }
+        return;
+    }
+    t->cursor = at;
+    s_area_follow = 1;
+}
+
+void ed_textarea(s16 x1, s16 y1, s16 x2, s16 y2, struct ed_textarea *t)
+{
+    enum { GUTTER = 40 };
+    int rows = (y2 - y1 + 1) / ed_line(), line = 0, cursor_line;
+    const char *p;
+    char number[16];
+    int focused = s_area == t;
+
+    if (t->text == NULL) {
+        ed_textarea_set(t, "");
+    }
+    cursor_line = line_of(t->text, t->cursor);
+    if (focused && s_area_follow) {
+        s_area_follow = 0;
+        if (cursor_line < t->first) {
+            t->first = cursor_line;
+        }
+        if (cursor_line >= t->first + rows) {
+            t->first = cursor_line - rows + 1;
+        }
+    }
+    t->first -= ed_wheel(x1, y1, x2, y2) * 3;
+    if (t->first < 0) {
+        t->first = 0;
+    }
+    if (ed_click(x1, y1, x2, y2)) {
+        s_area = t;
+        focused = 1;
+        t->cursor = offset_of(t->text, t->first + (g_ed_mouse.y - y1) / ed_line(),
+                              (g_ed_mouse.x - x1 - GUTTER + 4) / 8);
+        cursor_line = line_of(t->text, t->cursor);
+    }
+    ed_rect(x1, y1, x2, y2, g_ed.black);
+    ed_rect(x1, y1, (s16)(x1 + GUTTER - 6), y2, g_ed.dim);
+    if (focused) {
+        ed_frame(x1, y1, x2, y2, g_ed.accent);
+    }
+    raster_set_clip((s16)(x1 + 1), (s16)(y1 + 1), (s16)(x2 - 1), (s16)(y2 - 1));
+    for (p = t->text; line < t->first + rows; line++) {
+        const char *end = strchr(p, '\n');
+        size_t n = end != NULL ? (size_t)(end - p) : strlen(p);
+
+        if (line >= t->first) {
+            s16 y = (s16)(y1 + 1 + (line - t->first) * ed_line());
+            char text[256];
+
+            if (line + 1 == t->error_line) {
+                ed_rect((s16)(x1 + GUTTER - 6), y, x2, (s16)(y + ed_line() - 1), g_ed.select);
+            }
+            snprintf(number, sizeof(number), "%4d", line + 1);
+            ed_text((s16)(x1 + 1), (s16)(y + 1), number, line + 1 == t->error_line ? g_ed.accent : g_ed.grey);
+            n = n < sizeof(text) - 1 ? n : sizeof(text) - 1;
+            memcpy(text, p, n);
+            text[n] = '\0';
+            ed_text((s16)(x1 + GUTTER), (s16)(y + 1), text, g_ed.white);
+            if (focused && line == cursor_line && (timer_get_ms() / 50) % 2 == 0) {
+                s16 cx = (s16)(x1 + GUTTER + 8 * (int)(t->cursor - line_start(t->text, t->cursor)));
+
+                ed_rect(cx, (s16)(y + 1), (s16)(cx + 1), (s16)(y + ed_line() - 1), g_ed.accent);
+            }
+        }
+        if (end == NULL) {
+            break;
+        }
+        p = end + 1;
+    }
+    raster_reset_clip();
 }
 
 int ed_field(s16 x, s16 y, s16 width, char *text, size_t size)

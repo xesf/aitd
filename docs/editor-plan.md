@@ -150,7 +150,9 @@ In this order:
    placed on the floor map; Build and play starts the game again.
 6. Life scripts: the life viewer becomes a text editor with an assembler
    that uses the opcode names of `lifemap.c` and `docs/scripting.md`.
-   `ed_life_check` validates the result.
+   `ed_life_check` validates the result. Done (M10) for projects: the
+   text of life/NNN.life, assembled as it is typed, saved, built, and
+   read again by the running game.
 7. Tracks: a waypoint editor in the map panel.
 8. Texts and fonts.
 9. Sound and music: WAV import; music as MIDI through `midi_tsf.c`.
@@ -182,4 +184,5 @@ game.
 | M7 (done) | Backgrounds: a project's own pictures, imported into the camera palettes, lined up with the boxes |
 | M8 (done) | Painted masks tied to zones, for what a picture shows that the boxes do not hide |
 | M9 (done) | The Objects viewer: every field, the name text, placing on the floor, saved to objects.txt and texts.txt |
-| M10 and later | The other authoring panels, in the Phase 4 order |
+| M10 (done) | Life scripts as text in the editor, checked as they are typed, built and played |
+| M11 and later | The other authoring panels, in the Phase 4 order |

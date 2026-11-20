@@ -46,6 +46,8 @@ in the `VERSION` file, and `aitd --version` prints it.
 - The editor's Objects tab changes a project's objects and their names,
   places them on the floor, and starts the game again with them. The
   tabs show names only, to fit them all.
+- In a project, the editor's Life tab edits the life scripts as text,
+  checks each change, and builds them into the running game.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

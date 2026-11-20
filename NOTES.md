@@ -199,7 +199,7 @@ all of them unattended. `./aitd --stage=game` enters the world directly (`AITD_F
 
 | Variable | Effect |
 |---|---|
-| `AITD_INPUT="a-b:keys,..."` | hold keys during input polls a..b: `u d l r` arrows, `s` space, `c` ctrl, `e` enter, `x` esc, `t` tab, `f` F10, `p` `n` Page Up and Down, `0`..`9` number row |
+| `AITD_INPUT="a-b:keys,..."` | hold keys during input polls a..b: `u d l r` arrows, `s` space, `c` ctrl, `e` enter, `x` esc, `t` tab, `f` F10, `p` `n` Page Up and Down, `0`..`9` number row, `A`..`Z` that letter with Shift |
 | `AITD_MOUSE="a-b:x.y.b.w,..."` | during polls a..b: pointer at x, y in frame pixels, buttons b down (1 left, 2 right), w wheel notches a poll |
 | `AITD_EDITOR_CAPTURE=path` | PPM of the editor's last frame when it closes |
 | `AITD_EDIT_DIR=path` | the folder the editor saves into and the engine reads first (default: `edits` in the data folder) |

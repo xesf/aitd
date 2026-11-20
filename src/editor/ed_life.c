@@ -5,6 +5,9 @@
  * last time it ran (life.c keeps them). Under the listing are the scripts
  * and the objects that run the selected one: click either to go to it.
  *
+ * In a game made with the engine the viewer is ed_script.c's instead:
+ * the project's scripts as text, to change.
+ *
  * The opcodes and their operand shapes are life_ops.c's. Jumps are word
  * offsets from the word after them, as life.c reads them; the listing
  * shows targets as @offset.
@@ -21,6 +24,7 @@
 #include "world.h"
 #include "editor/ed_ui.h"
 #include "editor/life_ops.h"
+#include "editor/project.h"
 
 enum { MAX_LINES = 2048, LINE_BYTES = 128 };
 
@@ -294,8 +298,17 @@ static void next_object(void)
     }
 }
 
+static int is_project(void)
+{
+    return game_is_project() && project_dir() != NULL;
+}
+
 static void life_key(int sc)
 {
+    if (is_project()) {
+        ed_script_key(sc);
+        return;
+    }
     if (ed_list_key(sc, &s_line, s_line_count, 10)) {
         return;
     }
@@ -371,10 +384,22 @@ static void user_row(int index, char *out, size_t size)
              o != NULL ? o->room : -1, nm != NULL ? nm : "");
 }
 
+static void life_close(void)
+{
+    if (is_project()) {
+        ed_script_close();
+    }
+}
+
 static void life_draw(void)
 {
     struct ed_box listing, scripts, users;
     char line[160];
+
+    if (is_project()) {
+        ed_script_draw(5);
+        return;
+    }
     s16 y, split = (s16)(ed_top() + 320);
     int entry = s_entry;
 
@@ -428,5 +453,5 @@ static void life_draw(void)
 }
 
 const struct ed_viewer ed_view_life = {
-    "Life", life_open, NULL, life_key, life_draw
+    "Life", life_open, life_close, life_key, life_draw
 };
