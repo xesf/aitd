@@ -76,6 +76,7 @@ ENGINE_SRC := \
 	src/editor/ed_floor.c \
 	src/editor/ed_cameras.c \
 	src/editor/ed_masks.c \
+	src/editor/ed_objects.c \
 	src/platforms/common.c \
 	src/platforms/mixer.c
 

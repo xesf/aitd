@@ -68,6 +68,19 @@ int project_export_draft(const char *dir, int floor, const struct project_floor 
 /* The bounds of a room's collision boxes: x1 x2 z1 z2. */
 void project_room_bounds(const struct wr_room *room, s16 *out);
 
+/* objects.txt: the objects, OBJETS.ITD's records; the names of its
+ * fields; a record with every field at its default. Loading returns the
+ * count, or -1 (project_error). Saving writes only fields that differ
+ * from their defaults. */
+extern const char *const g_project_object_fields[27];
+void project_object_default(struct world_object *o);
+int project_objects_load(const char *dir, struct world_object *objects, int max);
+int project_objects_save(const char *dir, const struct world_object *objects, int count);
+
+/* texts.txt, as a text table (writer.h). */
+int project_texts_load(const char *dir, struct wr_text_table *table);
+int project_texts_save(const char *dir, const struct wr_text_table *table);
+
 /* The project the data folder was built from (project_dir= in
  * PROJECT.INI, which the pack step writes), or NULL. */
 const char *project_dir(void);

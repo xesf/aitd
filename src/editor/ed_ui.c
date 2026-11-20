@@ -24,7 +24,7 @@
 const struct ed_viewer *const g_ed_viewers[] = {
     &ed_view_game, &ed_view_pictures, &ed_view_models, &ed_view_fonts, &ed_view_texts,
     &ed_view_life, &ed_view_vars, &ed_view_rooms, &ed_view_cameras,
-    &ed_view_masks
+    &ed_view_masks, &ed_view_objects
 };
 const int g_ed_viewer_count = (int)(sizeof(g_ed_viewers) / sizeof(g_ed_viewers[0]));
 
@@ -234,7 +234,8 @@ void ed_bars(int current, const char *help)
     for (i = 0; i < g_ed_viewer_count; i++) {
         char label[32];
 
-        snprintf(label, sizeof(label), "%d %s", i + 1, g_ed_viewers[i]->name);
+        /* names only, to fit them all; the number keys pick the first ten */
+        snprintf(label, sizeof(label), "%s", g_ed_viewers[i]->name);
         if (i == current) {
             ed_rect((s16)(x - 2), 0, (s16)(x + ed_text_width(label) + 1), (s16)(ed_line() - 1),
                     g_ed.select);

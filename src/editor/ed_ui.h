@@ -39,6 +39,7 @@ extern const struct ed_viewer ed_view_vars;
 extern const struct ed_viewer ed_view_rooms;
 extern const struct ed_viewer ed_view_cameras;
 extern const struct ed_viewer ed_view_masks;
+extern const struct ed_viewer ed_view_objects;
 extern const struct ed_viewer ed_view_pictures;
 extern const struct ed_viewer ed_view_models;
 extern const struct ed_viewer ed_view_fonts;
@@ -53,8 +54,9 @@ void ed_step(void);
 /* Switches to the viewer after this frame. */
 void ed_show(const struct ed_viewer *viewer);
 /* Reloads the game's floor from its files (after a build) and runs one
- * frame of it in the Game viewer. */
-void ed_game_reload(void);
+ * frame of it in the Game viewer; with `restart`, the objects, variables
+ * and texts too, and the game goes back to its start room. */
+void ed_game_reload(int restart);
 /* The project floor the viewers change together (ed_floor.c): NULL when
  * the game is not a project or its floor file does not read. A viewer
  * calls ed_floor_changed after changing it; the generation counts the
@@ -74,6 +76,14 @@ u8 *ed_floor_mask(int c, int k);
 void ed_floor_mask_changed(int c, int k);
 int ed_floor_mask_add(int c, int room);
 void ed_floor_mask_delete(int c, int k);
+/* The project's objects (objects.txt) and texts (texts.txt), changed
+ * with the floor and saved with it; NULL when not a project. */
+enum { ED_OBJECTS_MAX = 1024 };
+struct world_object *ed_objects(int *count);
+int ed_object_add(const struct world_object *like);
+void ed_objects_changed(void);
+struct wr_text_table *ed_texts(void);
+void ed_texts_changed(void);
 /* Save, Build and play and Revert buttons from x, y; the y under them. */
 s16 ed_floor_buttons(s16 x, s16 y);
 /* Opens the life viewer on a script. */

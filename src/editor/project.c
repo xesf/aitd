@@ -966,52 +966,56 @@ static int pack_floor(const char *dir, const char *out_dir, int floor)
 }
 
 /* objects.txt: object <n> field=value ... */
-static int pack_objects(const char *dir, const char *out_dir)
+const char *const g_project_object_fields[27] = {
+    "actor", "body", "flags", "zv_type", "found_body", "found_name", "found_flags",
+    "found_life", "x", "y", "z", "alpha", "beta", "gamma", "floor", "room", "life_mode",
+    "life", "zone_life", "anim", "frame", "anim_type", "next_anim", "track_mode",
+    "track_number", "track_position", "mark"
+};
+
+void project_object_default(struct world_object *o)
 {
-    static const char *const fields[27] = {
-        "actor", "body", "flags", "zv_type", "found_body", "found_name", "found_flags",
-        "found_life", "x", "y", "z", "alpha", "beta", "gamma", "floor", "room", "life_mode",
-        "life", "zone_life", "anim", "frame", "anim_type", "next_anim", "track_mode",
-        "track_number", "track_position", "mark"
-    };
-    static struct world_object objects[MAX_ENTRIES];
+    s16 *f = (s16 *)o;
+    int k;
+
+    for (k = 0; k < 27; k++) {
+        f[k] = -1;
+    }
+    o->flags = 0;
+    o->zv_type = 0;
+    o->flags2 = 0;
+    o->x = o->y = o->z = 0;
+    o->alpha = o->beta = o->gamma = 0;
+    o->life_mode = 0;
+    o->frame = 0;
+    o->anim_type = 0;
+    o->track_mode = 0;
+    o->position_in_track = 0;
+}
+
+int project_objects_load(const char *dir, struct world_object *objects, int max)
+{
     char w[40][64];
     u32 size;
     u8 *text = read_file(dir, "objects.txt", &size);
     const char *p = (const char *)text;
     int n, count = 0, i, k;
-    struct wbuf b;
 
+    s_error[0] = '\0';
     if (text == NULL) {
         error("is missing", "objects.txt");
-        return 0;
+        return -1;
     }
-    for (i = 0; i < MAX_ENTRIES; i++) {
-        s16 *f = (s16 *)&objects[i];
-
-        for (k = 0; k < 27; k++) {
-            f[k] = -1;
-        }
-        objects[i].flags = 0;
-        objects[i].zv_type = 0;
-        objects[i].flags2 = 0;
-        objects[i].x = objects[i].y = objects[i].z = 0;
-        objects[i].alpha = objects[i].beta = objects[i].gamma = 0;
-        objects[i].life_mode = 0;
-        objects[i].frame = 0;
-        objects[i].anim_type = 0;
-        objects[i].track_mode = 0;
-        objects[i].position_in_track = 0;
-        objects[i].field_24 = -1;
+    for (i = 0; i < max; i++) {
+        project_object_default(&objects[i]);
     }
     while (next_line(&p, w, 40, &n)) {
         int index;
 
-        if (strcmp(w[0], "object") != 0 || n < 2 || (index = atoi(w[1])) < 0
-            || index >= MAX_ENTRIES) {
+        if (strcmp(w[0], "object") != 0 || n < 2 || (index = atoi(w[1])) < 0 || index >= max) {
             error("a line is not an object", "objects.txt");
             free(text);
-            return 0;
+            return -1;
         }
         count = index + 1 > count ? index + 1 : count;
         for (i = 2; i < n; i++) {
@@ -1021,17 +1025,96 @@ static int pack_objects(const char *dir, const char *out_dir)
                 continue;
             }
             *eq = '\0';
-            for (k = 0; k < 27 && strcmp(fields[k], w[i]) != 0; k++) {
+            for (k = 0; k < 27 && strcmp(g_project_object_fields[k], w[i]) != 0; k++) {
             }
             if (k == 27) {
                 snprintf(s_error, sizeof(s_error), "objects.txt: no field %s", w[i]);
                 free(text);
-                return 0;
+                return -1;
             }
             ((s16 *)&objects[index])[k] = (s16)strtol(eq + 1, NULL, 0);
         }
     }
     free(text);
+    return count;
+}
+
+int project_objects_save(const char *dir, const struct world_object *objects, int count)
+{
+    struct wbuf b;
+    char line[64];
+    int i, k;
+    static const char head[] =
+        "; object <n> field=value ...; fields not given are -1, or 0 for the flags,\n"
+        "; the position, the angles and the modes. Object 1 is the player.\n"
+        "; Written by the editor.\n";
+
+    wb_init(&b);
+    wb_bytes(&b, head, strlen(head));
+    for (i = 0; i < count; i++) {
+        struct world_object d;
+        const s16 *f = (const s16 *)&objects[i], *df = (const s16 *)&d;
+        int any = 0;
+
+        project_object_default(&d);
+        for (k = 0; k < 27; k++) {
+            if (f[k] != df[k] && k != 0) {      /* the actor slot is the game's */
+                if (!any) {
+                    snprintf(line, sizeof(line), "object %d", i);
+                    wb_bytes(&b, line, strlen(line));
+                    any = 1;
+                }
+                snprintf(line, sizeof(line), k == 2 ? " %s=0x%x" : " %s=%d",
+                         g_project_object_fields[k], k == 2 ? (u16)f[k] : f[k]);
+                wb_bytes(&b, line, strlen(line));
+            }
+        }
+        if (!any && i == count - 1) {
+            snprintf(line, sizeof(line), "object %d", i);  /* keeps the count */
+            wb_bytes(&b, line, strlen(line));
+            any = 1;
+        }
+        if (any) {
+            wb_bytes(&b, "\n", 1);
+        }
+    }
+    return write_buffer(dir, "objects.txt", &b);
+}
+
+int project_texts_load(const char *dir, struct wr_text_table *table)
+{
+    u32 size;
+    u8 *text = read_file(dir, "texts.txt", &size);
+    int ok;
+
+    s_error[0] = '\0';
+    if (text == NULL) {
+        error("is missing", "texts.txt");
+        return 0;
+    }
+    ok = text_parse(text, size, table);
+    free(text);
+    return ok;
+}
+
+int project_texts_save(const char *dir, const struct wr_text_table *table)
+{
+    struct wbuf b;
+
+    wb_init(&b);
+    text_build(&b, table);
+    return write_buffer(dir, "texts.txt", &b);
+}
+
+static int pack_objects(const char *dir, const char *out_dir)
+{
+    static struct world_object objects[MAX_ENTRIES];
+    struct wbuf b;
+    int count = project_objects_load(dir, objects, MAX_ENTRIES);
+
+    if (count < 0) {
+        return 0;
+    }
     wb_init(&b);
     objects_build(&b, objects, count);
     return write_buffer(out_dir, "OBJETS.ITD", &b);

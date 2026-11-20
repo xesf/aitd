@@ -29,6 +29,7 @@
 #include "aitd.h"
 #include "actor.h"
 #include "life.h"
+#include "game.h"
 #include "menu.h"
 #include "palette.h"
 #include "r3d.h"
@@ -652,11 +653,39 @@ static void game_draw(void)
 
 static int s_reload;
 
-void ed_game_reload(void)
+/* The game from its start room again, with the objects, variables and
+ * texts read again from the built files, as a new game starts. */
+static void restart(void)
+{
+    int i;
+
+    for (i = 0; i < ACTOR_MAX; i++) {
+        if (g_actors[i].object >= 0) {
+            world_remove_actor((s16)i);
+        }
+        g_actors[i].object = -1;
+    }
+    mem_free(g_objects);
+    g_objects = NULL;
+    mem_free(g_vars);
+    g_vars = NULL;
+    memset(g_game_vars, 0, sizeof(g_game_vars));
+    world_load_objects();
+    world_reset_flags();
+    text_table_load(text_pak_name(), 0);
+    g_new_floor = (s16)game_current()->start_floor;
+    g_new_room = (s16)game_current()->start_room;
+    s_selected = -1;
+}
+
+void ed_game_reload(int restart_game)
 {
     g_change_floor = 1;
     g_new_floor = g_cur_floor;
     g_new_room = g_cur_room;
+    if (restart_game) {
+        restart();
+    }
     s_reload = 1;
     ed_show(&ed_view_game);
 }

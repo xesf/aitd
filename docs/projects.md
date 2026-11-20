@@ -162,6 +162,24 @@ In the editor's Masks tab:
 The engine draws a mask over an actor whose whole box is inside the
 zone.
 
+## Change objects in the editor
+
+The Objects tab lists the project's objects. The side panel has the
+selected object's fields, in the order of `objects.txt`, and its name:
+the text of `found_name` in `texts.txt`, which the inventory and the
+messages show. **Give it a name** makes a new text for an object that
+has none.
+
+The floor map shows the objects on the floor the game is on. Drag one to
+move it. **New** copies the selected object as the next number. **Off
+floor** takes an object off every floor; it keeps its number, because
+scripts refer to objects by number.
+
+The game reads the objects when it starts, so **Build and play** after a
+change to objects or texts starts the game again from its start room.
+The editor writes `objects.txt` and `texts.txt` again when it saves,
+without their comments.
+
 ## Change rooms in the editor
 
 While a project plays, F10 opens the editor. Its Rooms tab shows the

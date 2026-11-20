@@ -2,7 +2,9 @@
  * ed_floor.c - the project floor the editor's viewers change together:
  * the floor the game is on, read from the project's floorNN.txt, kept
  * with its changes until it is saved or reverted, and built and played
- * (project.c), with the bitmaps of its painted masks.
+ * (project.c), with the bitmaps of its painted masks, and the project's
+ * objects and texts, which are not a floor's but are saved and built with
+ * it.
  */
 
 #include <stdio.h>
@@ -14,12 +16,21 @@
 #include "world.h"
 #include "editor/ed_ui.h"
 #include "editor/project.h"
+#include "editor/writer.h"
 
 static struct project_floor *s_floor;
 static int s_number = -1;
 static int s_dirty;
 static int s_generation;
 static char s_status[200];
+
+/* objects.txt and texts.txt, read when first asked for */
+static struct world_object *s_objects;
+static int s_object_count = -1;
+static struct wr_text_table s_texts;
+static int s_texts_loaded;
+static int s_objects_dirty, s_texts_dirty;
+static int s_restart;           /* objects or texts saved: the game starts again */
 
 /* painted masks, read when first asked for */
 static u8 *s_bits[PROJECT_CAMERAS][PROJECT_MASKS];
@@ -48,6 +59,13 @@ static void load(void)
     s_dirty = 0;
     s_generation++;
     drop_masks();
+    s_object_count = -1;
+    s_objects_dirty = 0;
+    if (s_texts_loaded) {
+        text_table_release(&s_texts);
+        s_texts_loaded = 0;
+    }
+    s_texts_dirty = 0;
     if (dir == NULL) {
         return;
     }
@@ -92,6 +110,70 @@ int ed_floor_dirty(void)
 const char *ed_floor_status(void)
 {
     return s_status;
+}
+
+struct world_object *ed_objects(int *count)
+{
+    if (ed_floor() == NULL) {
+        return NULL;
+    }
+    if (s_objects == NULL
+        && (s_objects = malloc(sizeof(*s_objects) * ED_OBJECTS_MAX)) == NULL) {
+        return NULL;
+    }
+    if (s_object_count < 0) {
+        s_object_count = project_objects_load(project_dir(), s_objects, ED_OBJECTS_MAX);
+        if (s_object_count < 0) {
+            snprintf(s_status, sizeof(s_status), "%s", project_error());
+            return NULL;
+        }
+    }
+    *count = s_object_count;
+    return s_objects;
+}
+
+int ed_object_add(const struct world_object *like)
+{
+    int n;
+
+    if (ed_objects(&n) == NULL || n >= ED_OBJECTS_MAX) {
+        return -1;
+    }
+    if (like != NULL) {
+        s_objects[n] = *like;
+    } else {
+        project_object_default(&s_objects[n]);
+    }
+    s_object_count = n + 1;
+    ed_objects_changed();
+    return n;
+}
+
+void ed_objects_changed(void)
+{
+    s_objects_dirty = 1;
+    s_dirty = 1;
+}
+
+struct wr_text_table *ed_texts(void)
+{
+    if (ed_floor() == NULL) {
+        return NULL;
+    }
+    if (!s_texts_loaded) {
+        if (!project_texts_load(project_dir(), &s_texts)) {
+            snprintf(s_status, sizeof(s_status), "%s", project_error());
+            return NULL;
+        }
+        s_texts_loaded = 1;
+    }
+    return &s_texts;
+}
+
+void ed_texts_changed(void)
+{
+    s_texts_dirty = 1;
+    s_dirty = 1;
 }
 
 u8 *ed_floor_mask(int c, int k)
@@ -181,6 +263,22 @@ int ed_floor_save(void)
         }
         s_gone[c] = 0;
     }
+    if (s_objects_dirty && s_object_count >= 0) {
+        if (!project_objects_save(dir, s_objects, s_object_count)) {
+            snprintf(s_status, sizeof(s_status), "Not saved: %s", project_error());
+            return 0;
+        }
+        s_objects_dirty = 0;
+        s_restart = 1;
+    }
+    if (s_texts_dirty && s_texts_loaded) {
+        if (!project_texts_save(dir, &s_texts)) {
+            snprintf(s_status, sizeof(s_status), "Not saved: %s", project_error());
+            return 0;
+        }
+        s_texts_dirty = 0;
+        s_restart = 1;
+    }
     s_dirty = 0;
     snprintf(s_status, sizeof(s_status), "Saved floor%02d.txt", s_number);
     return 1;
@@ -195,8 +293,13 @@ void ed_floor_build_and_play(void)
         snprintf(s_status, sizeof(s_status), "Not built: %s", project_error());
         return;
     }
-    snprintf(s_status, sizeof(s_status), "Built and reloaded floor %d", s_number);
-    ed_game_reload();
+    if (s_restart) {
+        snprintf(s_status, sizeof(s_status), "Built; the game starts again");
+    } else {
+        snprintf(s_status, sizeof(s_status), "Built and reloaded floor %d", s_number);
+    }
+    ed_game_reload(s_restart);
+    s_restart = 0;
 }
 
 void ed_floor_revert(void)

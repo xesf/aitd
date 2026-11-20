@@ -43,6 +43,9 @@ in the `VERSION` file, and `aitd --version` prints it.
 - Painted masks: the editor's Masks tab paints what a camera's picture
   draws again over an actor in a zone, for pillars, doors and anything
   else the drawn boxes do not hide.
+- The editor's Objects tab changes a project's objects and their names,
+  places them on the floor, and starts the game again with them. The
+  tabs show names only, to fit them all.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the
