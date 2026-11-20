@@ -61,6 +61,12 @@ ENGINE_SRC := \
 	src/editor/ed_font.c \
 	src/editor/ed_text.c \
 	src/editor/ed_life.c \
+	src/editor/life_ops.c \
+	src/editor/life_text.c \
+	src/editor/wr_core.c \
+	src/editor/wr_world.c \
+	src/editor/wr_text.c \
+	src/editor/roundtrip.c \
 	src/editor/ed_game.c \
 	src/editor/ed_vars.c \
 	src/platforms/common.c \

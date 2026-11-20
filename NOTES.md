@@ -202,6 +202,9 @@ all of them unattended. `./aitd --stage=game` enters the world directly (`AITD_F
 | `AITD_INPUT="a-b:keys,..."` | hold keys during input polls a..b: `u d l r` arrows, `s` space, `c` ctrl, `e` enter, `x` esc, `t` tab, `f` F10, `p` `n` Page Up and Down, `0`..`9` number row |
 | `AITD_MOUSE="a-b:x.y.b.w,..."` | during polls a..b: pointer at x, y in frame pixels, buttons b down (1 left, 2 right), w wheel notches a poll |
 | `AITD_EDITOR_CAPTURE=path` | PPM of the editor's last frame when it closes |
+| `AITD_EDIT_DIR=path` | the folder the editor saves into and the engine reads first (default: `edits` in the data folder) |
+| `--stage=roundtrip` | every writer over every file of the title it covers; part of `make check` |
+| `--stage=life-text` + `AITD_LIFE=n` | script n of `LISTLIFE.PAK` as text |
 | `AITD_DUMP_EVERY=n` + `AITD_DUMP_FRAME=prefix` | PPM of the presented screen every n polls |
 | `AITD_TRACE=1` | per-frame player state on stderr |
 | `AITD_TELEPORT=f,room,x,y,z[,beta]` | put the player there at frame f |

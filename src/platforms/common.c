@@ -200,9 +200,27 @@ static int resolve_in(const char *dir, const char *name, char *out, size_t out_s
     return 0;
 }
 
+const char *platform_edit_dir(void)
+{
+    static char dir[1100];
+    const char *env = getenv("AITD_EDIT_DIR");
+
+    if (env != NULL && env[0] != '\0') {
+        snprintf(dir, sizeof(dir), "%s", env);
+    } else {
+        snprintf(dir, sizeof(dir), "%s/edits", common_data_dir());
+    }
+    return dir;
+}
+
 int platform_resolve_path(const char *name, char *out, size_t out_size)
 {
     const char *dir = common_data_dir();
+
+    if (platform_is_directory(platform_edit_dir())
+        && resolve_in(platform_edit_dir(), name, out, out_size)) {
+        return 1;
+    }
 
     if (s_overlay_dir[0] != '\0') {
         char sub[1024];

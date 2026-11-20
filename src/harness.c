@@ -30,6 +30,8 @@
 #include "draw.h"
 #include "menu.h"
 #include "editor/editor.h"
+#include "editor/writer.h"
+#include "pak.h"
 #include "savegame.h"
 #include "platform.h"
 #include "subsystems.h"
@@ -324,6 +326,35 @@ int harness_run(int argc, char **argv)
 
         engine_init();
         bad = ed_life_check(1);
+        engine_shutdown();
+        return bad == 0 ? 1 : (exit(1), 1);
+    }
+
+    if (strcmp(stage, "life-text") == 0) {
+        /* AITD_LIFE=<n>: script n of LISTLIFE.PAK as text (writer.h). */
+        const char *env = getenv("AITD_LIFE");
+        u32 size = 0;
+        u8 *script;
+        char *text;
+
+        engine_init();
+        script = pak_load("LISTLIFE.PAK", env != NULL ? atoi(env) : 0, &size);
+        text = script != NULL ? life_disassemble(script, size) : NULL;
+        if (text != NULL) {
+            fputs(text, stdout);
+        }
+        free(text);
+        mem_free(script);
+        engine_shutdown();
+        return 1;
+    }
+
+    if (strcmp(stage, "roundtrip") == 0) {
+        /* The writers over every file of the title they cover. */
+        int bad;
+
+        engine_init();
+        bad = roundtrip_check();
         engine_shutdown();
         return bad == 0 ? 1 : (exit(1), 1);
     }

@@ -77,15 +77,27 @@ No data is saved in this phase.
 
 ## Phase 2: write data
 
-- Add a writer for each reader: PAK (stored first, deflate later),
-  floors, rooms and cameras, `OBJETS.ITD` and `DEFINES.ITD`, the text
-  table, life scripts.
-- `make check` reads, writes and compares the data of every title byte
-  for byte. The editor saves a format only when its writer passes this
-  test.
-- Writers copy fields that are not identified yet without change.
-- The editor saves into an overlay folder that the engine searches before
-  the data folder, as it does for the profile's `resolution_dir`.
+Done (M3). `src/editor/writer.h` has a writer for each format, and
+`--stage=roundtrip`, part of `make check`, reads every file a writer
+covers, writes it back and compares the bytes, for all six titles:
+
+- PAK containers, stored (method 0), each entry and, where every entry
+  is stored, the whole file. The 16 unused bytes after each LISTTRAK
+  entry are kept. Deflate waits for a need.
+- Rooms, cameras and the floor blobs. The camera's lists (zones, masks,
+  rectangles) are kept as bytes; the camera and mask panels of Phase 4
+  will model them. The AITD3 SAL and CAM files of the Windows release are
+  not in the test data: the DOS release keeps ETAGE blobs.
+- `OBJETS.ITD`, `DEFINES.ITD`, `VARS.ITD`.
+- Text tables, with what lies between the records.
+- Life scripts, through a text form that holds every word
+  (`life_text.c`, `--stage=life-text`). Every script of every title lists
+  as instructions and assembles back to its bytes.
+
+The editor saves into the edits folder (`AITD_EDIT_DIR`, else `edits` in
+the data folder), which the engine searches first. The text viewer saves
+a changed record there, after checking that the table writes back as it
+was read.
 
 ## Phase 3: projects
 
@@ -141,6 +153,6 @@ In this order:
 |---|---|
 | M1 (done) | 640 x 480 mode, mouse, widgets; the five viewers in the new layout |
 | M2 (done) | Inspector and map panel on the running game |
-| M3 | Writers that pass the round-trip test |
+| M3 (done) | Writers that pass the round-trip test |
 | M4 | Project profile, new-game command, pack tool, starter kit: a one-room game that plays |
 | M5 and later | The authoring panels, in the Phase 4 order |

@@ -276,6 +276,10 @@ check: $(TARGET)
 	    if grep -q "AITD_TIMEOUT reached" $(BUILD)/check-$$g.log; then s="timeout"; \
 	    elif [ $$rc -eq 0 ]; then s="ok"; else s="FAILED ($$rc)"; fi; \
 	    printf "%-9s %s  (build/check-%s.log)\n" $$g "$$s" $$g; \
+	    AITD_DATA_DIR=$(CURDIR)/data/$$d AITD_NO_DIALOGS=1 AITD_TIMEOUT=$(TIMEOUT) \
+	        ./$(TARGET) --stage=roundtrip > $(BUILD)/roundtrip-$$g.log 2>&1; \
+	    if [ $$? -eq 0 ]; then s="ok"; else s="FAILED"; fi; \
+	    printf "%-9s writers %s  (build/roundtrip-%s.log)\n" $$g "$$s" $$g; \
 	done
 
 clean:
