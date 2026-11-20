@@ -11,7 +11,7 @@
 #include "aitd.h"
 #include "editor/writer.h"
 
-enum { PROJECT_ROOMS = 64, PROJECT_CAMERAS = 64, PROJECT_BOXES = 256 };
+enum { PROJECT_ROOMS = 64, PROJECT_CAMERAS = 64, PROJECT_BOXES = 256, PROJECT_MASKS = 16 };
 
 /* A floor of a project, as floorNN.txt has it. A room's hardcol and zones
  * point into `boxes` and `zones`. */
@@ -27,6 +27,14 @@ struct project_floor {
          * has_zone is 0 */
         s16 zone[PROJECT_ROOMS][4];
         int has_zone[PROJECT_ROOMS];
+        /* painted masks: the room, and the zone (x1 z1 x2 z2, the room's
+         * units) where an actor is behind what the mask covers; the
+         * pixels are backgrounds/NN_MM_mK.png */
+        struct {
+            int room;
+            s16 zone[4];
+        } masks[PROJECT_MASKS];
+        int mask_count;
     } cameras[PROJECT_CAMERAS];
     int camera_count;
 };
@@ -43,6 +51,16 @@ int project_floor_save(const char *dir, int floor, const struct project_floor *f
  * not read (project_error; the drawing is returned). */
 int project_preview(const char *dir, int floor, const struct project_floor *f, int c,
                     u8 *pixels, u8 *palette, int draft);
+
+/* Mask k of camera c of the floor: 64000 bytes, 1 where it covers, read
+ * from backgrounds/NN_MM_mK.png (none: all 0, and 0 returned; -1 when it
+ * does not read, project_error). Writing replaces the file. */
+int project_mask_load(const char *dir, int floor, int c, int k, u8 *bits);
+int project_mask_save(const char *dir, int floor, int c, int k, const u8 *bits);
+void project_mask_name(char *out, size_t size, int floor, int c, int k);
+/* 1 where collision box `box` of `room` shows in camera c's picture;
+ * returns 0 when it does not show at all. */
+int project_box_pixels(const struct project_floor *f, int c, int room, int box, u8 *bits);
 
 /* Writes the drawing as backgrounds/NN_MM_draft.png, to paint over. */
 int project_export_draft(const char *dir, int floor, const struct project_floor *f, int c);

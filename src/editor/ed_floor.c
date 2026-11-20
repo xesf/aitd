@@ -2,11 +2,12 @@
  * ed_floor.c - the project floor the editor's viewers change together:
  * the floor the game is on, read from the project's floorNN.txt, kept
  * with its changes until it is saved or reverted, and built and played
- * (project.c).
+ * (project.c), with the bitmaps of its painted masks.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "aitd.h"
 #include "game.h"
@@ -20,6 +21,25 @@ static int s_dirty;
 static int s_generation;
 static char s_status[200];
 
+/* painted masks, read when first asked for */
+static u8 *s_bits[PROJECT_CAMERAS][PROJECT_MASKS];
+static int s_bits_dirty[PROJECT_CAMERAS][PROJECT_MASKS];
+static int s_gone[PROJECT_CAMERAS];     /* mask files past the count to remove */
+
+static void drop_masks(void)
+{
+    int c, k;
+
+    for (c = 0; c < PROJECT_CAMERAS; c++) {
+        for (k = 0; k < PROJECT_MASKS; k++) {
+            free(s_bits[c][k]);
+            s_bits[c][k] = NULL;
+            s_bits_dirty[c][k] = 0;
+        }
+        s_gone[c] = 0;
+    }
+}
+
 static void load(void)
 {
     const char *dir = project_dir();
@@ -27,6 +47,7 @@ static void load(void)
     s_status[0] = '\0';
     s_dirty = 0;
     s_generation++;
+    drop_masks();
     if (dir == NULL) {
         return;
     }
@@ -73,13 +94,92 @@ const char *ed_floor_status(void)
     return s_status;
 }
 
+u8 *ed_floor_mask(int c, int k)
+{
+    if (s_floor == NULL || c < 0 || c >= PROJECT_CAMERAS || k < 0 || k >= PROJECT_MASKS) {
+        return NULL;
+    }
+    if (s_bits[c][k] == NULL && (s_bits[c][k] = malloc(64000)) != NULL
+        && project_mask_load(project_dir(), s_number, c, k, s_bits[c][k]) < 0) {
+        snprintf(s_status, sizeof(s_status), "%s", project_error());
+    }
+    return s_bits[c][k];
+}
+
+void ed_floor_mask_changed(int c, int k)
+{
+    s_bits_dirty[c][k] = 1;
+    s_dirty = 1;
+}
+
+int ed_floor_mask_add(int c, int room)
+{
+    int k;
+
+    if (s_floor == NULL || s_floor->cameras[c].mask_count >= PROJECT_MASKS) {
+        return -1;
+    }
+    k = s_floor->cameras[c].mask_count++;
+    s_floor->cameras[c].masks[k].room = room;
+    memset(s_floor->cameras[c].masks[k].zone, 0, sizeof(s_floor->cameras[c].masks[k].zone));
+    free(s_bits[c][k]);
+    s_bits[c][k] = calloc(64000, 1);
+    ed_floor_mask_changed(c, k);
+    return k;
+}
+
+void ed_floor_mask_delete(int c, int k)
+{
+    int n, i;
+
+    if (s_floor == NULL || k < 0 || k >= s_floor->cameras[c].mask_count) {
+        return;
+    }
+    n = s_floor->cameras[c].mask_count;
+    for (i = k + 1; i < n; i++) {
+        ed_floor_mask(c, i);            /* read before the numbers shift */
+    }
+    free(s_bits[c][k]);
+    for (i = k; i < n - 1; i++) {
+        s_floor->cameras[c].masks[i] = s_floor->cameras[c].masks[i + 1];
+        s_bits[c][i] = s_bits[c][i + 1];
+        s_bits_dirty[c][i] = 1;
+    }
+    s_bits[c][n - 1] = NULL;
+    s_bits_dirty[c][n - 1] = 0;
+    s_floor->cameras[c].mask_count = n - 1;
+    s_gone[c] = s_gone[c] > n ? s_gone[c] : n;
+    s_dirty = 1;
+}
+
 int ed_floor_save(void)
 {
     const char *dir = project_dir();
+    int c, k;
 
     if (dir == NULL || s_floor == NULL || !project_floor_save(dir, s_number, s_floor)) {
         snprintf(s_status, sizeof(s_status), "Not saved: %s", project_error());
         return 0;
+    }
+    for (c = 0; c < s_floor->camera_count; c++) {
+        for (k = 0; k < s_floor->cameras[c].mask_count; k++) {
+            if (s_bits_dirty[c][k] && s_bits[c][k] != NULL) {
+                if (!project_mask_save(dir, s_number, c, k, s_bits[c][k])) {
+                    snprintf(s_status, sizeof(s_status), "Not saved: %s", project_error());
+                    return 0;
+                }
+                s_bits_dirty[c][k] = 0;
+            }
+        }
+        /* the files of deleted masks past the new count */
+        for (k = s_floor->cameras[c].mask_count; k < s_gone[c]; k++) {
+            char name[64], path[1200];
+
+            project_mask_name(name, sizeof(name), s_number, c, k);
+            snprintf(path, sizeof(path), "%s/%s", dir, name);
+            remove(path);
+        }
+        s_gone[c] = 0;
     }
     s_dirty = 0;
     snprintf(s_status, sizeof(s_status), "Saved floor%02d.txt", s_number);

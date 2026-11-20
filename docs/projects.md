@@ -69,6 +69,10 @@ view 0
 - `camera <n> <alpha> <beta> <gamma> <x> <y> <z> <z offset> <focal x>
   <focal y>` is camera `n`, with the values of the camera record. Angles
   are 1024ths of a turn, and the position is in tenths.
+- `mask <room> <x1> <z1> <x2> <z2>` is a painted mask of the last
+  camera: the part of its picture in `backgrounds/NN_MM_mK.png` (white
+  where it covers) is drawn again over an actor whose box lies in the
+  zone, in the room's units.
 - `view <room>` says that the last camera shows that room. A room's list
   of cameras comes from these lines. `view <room> <x1> <z1> <x2> <z2>`
   also gives the camera a zone in that room, in the room's units: the
@@ -138,6 +142,26 @@ and hair) and 240 to 255 are white, so the picture gets the other 160,
 picked by median cut. A crate's mask still comes from its box, so keep
 the crate where the box is.
 
+## Masks
+
+A box lower than 1200 units gets a mask by itself. Anything else that
+should hide an actor needs a painted mask: a pillar, a tall cupboard, a
+door frame, or something your picture shows that has no box at all.
+
+In the editor's Masks tab:
+
+1. Choose the camera and click **New mask**.
+2. Paint the mask on the picture by dragging. **Erase** rubs it out, and
+   **Brush** sets the size. **From box** adds what collision box **Box**
+   of the mask's room covers in the picture.
+3. Set the zone: **Zone behind box** takes what lies behind that box as
+   the camera sees it, or type the four values. The plan under the
+   picture shows the room's boxes and the zone.
+4. **Build and play**, then F5 in the Game tab, and walk behind it.
+
+The engine draws a mask over an actor whose whole box is inside the
+zone.
+
 ## Change rooms in the editor
 
 While a project plays, F10 opens the editor. Its Rooms tab shows the
@@ -169,6 +193,9 @@ finds the project's folder in `build/PROJECT.INI`, which the pack step
 writes.
 
 ## What is not there yet
+
+- Deleting a camera does not rename the pictures and masks of the
+  cameras after it (`backgrounds/NN_MM...`): rename them by hand.
 
 - Bodies and animations other than the kit's, except by writing the
   engine's format by hand.

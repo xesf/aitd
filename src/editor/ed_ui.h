@@ -38,6 +38,7 @@ extern const struct ed_viewer ed_view_game;
 extern const struct ed_viewer ed_view_vars;
 extern const struct ed_viewer ed_view_rooms;
 extern const struct ed_viewer ed_view_cameras;
+extern const struct ed_viewer ed_view_masks;
 extern const struct ed_viewer ed_view_pictures;
 extern const struct ed_viewer ed_view_models;
 extern const struct ed_viewer ed_view_fonts;
@@ -66,6 +67,13 @@ const char *ed_floor_status(void);
 int ed_floor_save(void);
 void ed_floor_build_and_play(void);
 void ed_floor_revert(void);
+/* The bitmap of mask k of camera c (64000 bytes, 1 where it covers),
+ * read when first asked for; changed bitmaps are written by
+ * ed_floor_save. A mask is added for a room, or deleted. */
+u8 *ed_floor_mask(int c, int k);
+void ed_floor_mask_changed(int c, int k);
+int ed_floor_mask_add(int c, int room);
+void ed_floor_mask_delete(int c, int k);
 /* Save, Build and play and Revert buttons from x, y; the y under them. */
 s16 ed_floor_buttons(s16 x, s16 y);
 /* Opens the life viewer on a script. */

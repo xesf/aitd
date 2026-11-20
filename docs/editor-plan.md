@@ -142,7 +142,9 @@ In this order:
    reads backgrounds/NN_MM.png, and the Cameras viewer previews it with
    the boxes as wires and exports the drawing to paint over.
 4. Masks: paint them over the background and tie them to zones, with a
-   live preview.
+   live preview. Done (M8) in the Masks viewer: paint, erase or fill from
+   a box, set the zone behind a box, and see the result with Build and
+   play.
 5. Objects: a table of flags, body, animation, life script, track and
    inventory text.
 6. Life scripts: the life viewer becomes a text editor with an assembler
@@ -177,4 +179,5 @@ game.
 | M5 (done) | The Rooms viewer: a project's collision boxes and zones from above, saved to its floor file, built and reloaded in the running game |
 | M6 (done) | The Cameras viewer: place, aim and preview a project's cameras, the rooms they show and the zones that pick them |
 | M7 (done) | Backgrounds: a project's own pictures, imported into the camera palettes, lined up with the boxes |
-| M8 and later | The other authoring panels, in the Phase 4 order |
+| M8 (done) | Painted masks tied to zones, for what a picture shows that the boxes do not hide |
+| M9 and later | The other authoring panels, in the Phase 4 order |

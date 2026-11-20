@@ -322,6 +322,14 @@ static int parse_floor(const char *text, struct project_floor *f, const char *na
                 f->cameras[cam].head[k] = (s16)atoi(w[2 + k]);
             }
             f->camera_count = cam + 1 > f->camera_count ? cam + 1 : f->camera_count;
+        } else if (strcmp(w[0], "mask") == 0 && n == 6 && cam >= 0
+                   && f->cameras[cam].mask_count < PROJECT_MASKS) {
+            int m = f->cameras[cam].mask_count++;
+
+            f->cameras[cam].masks[m].room = atoi(w[1]);
+            for (k = 0; k < 4; k++) {
+                f->cameras[cam].masks[m].zone[k] = (s16)atoi(w[2 + k]);
+            }
         } else if (strcmp(w[0], "view") == 0 && (n == 2 || n == 6) && cam >= 0
                    && f->cameras[cam].view_count < MAX_ROOMS) {
             int v = f->cameras[cam].view_count++;
@@ -406,6 +414,13 @@ int project_floor_save(const char *dir, int floor, const struct project_floor *f
             } else {
                 snprintf(line, sizeof(line), "view %d\n", f->cameras[c].views[v]);
             }
+            wb_bytes(&b, line, strlen(line));
+        }
+        for (v = 0; v < f->cameras[c].mask_count; v++) {
+            const s16 *z = f->cameras[c].masks[v].zone;
+
+            snprintf(line, sizeof(line), "mask %d %d %d %d %d\n", f->cameras[c].masks[v].room,
+                     z[0], z[1], z[2], z[3]);
             wb_bytes(&b, line, strlen(line));
         }
     }
@@ -731,11 +746,19 @@ static int own_picture(const char *dir, int floor, int c, u8 *pixels, u8 *palett
     return 1;
 }
 
+static int painted_masks(const char *dir, int floor, const struct project_floor *f, int c,
+                         struct masks *m);
+
+/* the last background's owners: the scene box at each pixel, and each
+ * scene box's view and box (project_box_pixels) */
+static u8 s_owner[64000];
+static int s_view_of[256], s_box_of[256], s_owner_boxes;
+
 static void background(u8 *pixels, const struct project_floor *f, int c, struct masks *m)
 {
     static struct kit_scene scene;
-    static u8 owner[64000];
-    int view_of[256], box_of[256];
+    u8 *owner = s_owner;
+    int *view_of = s_view_of, *box_of = s_box_of;
     const s16 *h = f->cameras[c].head;
     const struct wr_room *base;
     int v, i;
@@ -785,6 +808,7 @@ static void background(u8 *pixels, const struct project_floor *f, int c, struct 
         }
     }
     kit_background(pixels, owner, &scene);
+    s_owner_boxes = scene.box_count;
 
     for (i = 0; i < scene.box_count; i++) {
         int v = view_of[i], n = m->count[v];
@@ -864,7 +888,7 @@ static int pack_floor(const char *dir, const char *out_dir, int floor)
         background(pictures[c], &f, c, &cam_masks[c]);
         memcpy(pictures[c] + 64000, palette, sizeof(palette));
         own = own_picture(dir, floor, c, pictures[c], pictures[c] + 64000);
-        if (own < 0) {
+        if (own < 0 || !painted_masks(dir, floor, &f, c, &cam_masks[c])) {
             return 0;
         }
     }
@@ -1237,6 +1261,127 @@ int project_preview(const char *dir, int floor, const struct project_floor *f, i
         own = own_picture(dir, floor, c, pixels, palette);
     }
     return own;
+}
+
+int project_box_pixels(const struct project_floor *f, int c, int room, int box, u8 *bits)
+{
+    static u8 pixels[64000];
+    static struct masks m;
+    int i, v, z, id = -1, any = 0;
+
+    background(pixels, f, c, &m);
+    for (v = 0; v < PROJECT_ROOMS; v++) {
+        for (z = 0; z < m.count[v]; z++) {
+            wb_free(&m.mask[v][z]);
+        }
+    }
+    for (i = 0; i < s_owner_boxes; i++) {
+        if (f->cameras[c].views[s_view_of[i]] == room && s_box_of[i] == box) {
+            id = i;
+        }
+    }
+    for (i = 0; i < 64000; i++) {
+        bits[i] = (u8)(id >= 0 && s_owner[i] == id);
+        any |= bits[i];
+    }
+    return any;
+}
+
+void project_mask_name(char *out, size_t size, int floor, int c, int k)
+{
+    snprintf(out, size, "backgrounds/%02d_%02d_m%d.png", floor, c, k);
+}
+
+int project_mask_load(const char *dir, int floor, int c, int k, u8 *bits)
+{
+    char name[64];
+    u32 size;
+    u8 *file, *rgb;
+    const char *why;
+    int w, h, x, y;
+
+    memset(bits, 0, 64000);
+    project_mask_name(name, sizeof(name), floor, c, k);
+    if (dir == NULL || (file = read_file(dir, name, &size)) == NULL) {
+        return 0;
+    }
+    rgb = png_decode(file, size, &w, &h, &why);
+    free(file);
+    if (rgb == NULL) {
+        error(why, name);
+        return -1;
+    }
+    for (y = 0; y < 200; y++) {
+        for (x = 0; x < 320; x++) {
+            const u8 *p = rgb + ((size_t)(y * h / 200) * w + x * w / 320) * 3;
+
+            bits[y * 320 + x] = (u8)(p[0] + p[1] + p[2] > 3 * 127);
+        }
+    }
+    free(rgb);
+    return 1;
+}
+
+int project_mask_save(const char *dir, int floor, int c, int k, const u8 *bits)
+{
+    static u8 rgb[64000 * 3];
+    char name[64], sub[1100];
+    struct wbuf b;
+    int i;
+
+    for (i = 0; i < 64000; i++) {
+        rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = bits[i] ? 255 : 0;
+    }
+    path_of(sub, sizeof(sub), dir, "backgrounds");
+    platform_make_dir(sub);
+    project_mask_name(name, sizeof(name), floor, c, k);
+    wb_init(&b);
+    png_encode(&b, rgb, 320, 200);
+    return write_buffer(dir, name, &b);
+}
+
+/* The camera's painted masks, after the boxes' own, in the views of their
+ * rooms; zones from the room's units to tenths. */
+static int painted_masks(const char *dir, int floor, const struct project_floor *f, int c,
+                         struct masks *m)
+{
+    static u8 bits[64000], owner[64000];
+    int k, v, i;
+
+    for (k = 0; k < f->cameras[c].mask_count; k++) {
+        const s16 *z = f->cameras[c].masks[k].zone;
+        char name[64];
+
+        for (v = 0; v < f->cameras[c].view_count
+                    && f->cameras[c].views[v] != f->cameras[c].masks[k].room; v++) {
+        }
+        project_mask_name(name, sizeof(name), floor, c, k);
+        if (v == f->cameras[c].view_count) {
+            error("is for a room its camera does not show", name);
+            return 0;
+        }
+        if (project_mask_load(dir, floor, c, k, bits) < 0) {
+            return 0;
+        }
+        if (m->count[v] >= MAX_MASKS) {
+            error("is one mask too many for its room", name);
+            return 0;
+        }
+        for (i = 0; i < 64000; i++) {
+            owner[i] = bits[i] ? 0 : 255;
+        }
+        wb_init(&m->mask[v][m->count[v]]);
+        if (!kit_mask(&m->mask[v][m->count[v]], owner, 0)) {
+            wb_free(&m->mask[v][m->count[v]]);
+            continue;                   /* nothing painted yet */
+        }
+        m->zone[v][m->count[v]][0] = (s16)(z[0] / 10);
+        m->zone[v][m->count[v]][1] = (s16)(z[1] / 10);
+        m->zone[v][m->count[v]][2] = (s16)(z[2] / 10);
+        m->zone[v][m->count[v]][3] = (s16)(z[3] / 10);
+        m->count[v]++;
+    }
+    return 1;
 }
 
 int project_export_draft(const char *dir, int floor, const struct project_floor *f, int c)

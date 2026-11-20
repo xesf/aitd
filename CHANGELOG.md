@@ -40,6 +40,9 @@ in the `VERSION` file, and `aitd --version` prints it.
   `backgrounds/NN_MM.png` and fits it into the camera's palette around
   the figures' colours. The Cameras tab exports the drawn background to
   paint over and shows the picture with the room's boxes over it.
+- Painted masks: the editor's Masks tab paints what a camera's picture
+  draws again over an actor in a zone, for pillars, doors and anything
+  else the drawn boxes do not hide.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the
