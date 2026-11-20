@@ -21,7 +21,8 @@
  *   sounds/NNN.wav  sample NNN, a WAVE file (made mono 8 bit)
  *   music/NNN.mid   music NNN, a standard MIDI file
  *   bodies/NNN.body, anims/NNN.anim  bodies and animations as the engine
- *                   reads them (the kit makes the first ones)
+ *                   reads them (the kit makes the first ones), or
+ *   bodies/NNN.obj  a static body from an OBJ file
  *
  * project_pack writes the engine's files into the project's build folder,
  * with PROJECT.INI, which tells the engine the folder holds a project
@@ -34,6 +35,7 @@
 #endif
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1338,6 +1340,274 @@ static int pack_music(const char *dir, const char *out_dir)
     return ok;
 }
 
+/* ---- bodies from OBJ files ------------------------------------------------- */
+
+enum { OBJ_POINTS = 400, OBJ_FACES = 400, OBJ_MATERIALS = 32 };
+
+struct obj_material {
+    char name[48];
+    float kd[3];
+    int has_kd;
+};
+
+/* The figures' ramps (kit.h) are the colours every room keeps. */
+static int ramp_of(const char *name, const float *kd)
+{
+    static const struct {
+        const char *word;
+        int ramp;
+    } words[] = {
+        { "skin", KIT_SKIN }, { "face", KIT_SKIN }, { "shirt", KIT_SHIRT }, { "red", KIT_SHIRT },
+        { "trouser", KIT_TROUSERS }, { "blue", KIT_TROUSERS }, { "cloth", KIT_TROUSERS },
+        { "hair", KIT_HAIR }, { "wood", KIT_HAIR }, { "brown", KIT_HAIR }, { "dark", KIT_HAIR }
+    };
+    u8 pal[AITD_PALETTE_BYTES];
+    size_t i;
+    int r, best = KIT_TROUSERS;
+    long best_d = 0x7fffffffL;
+
+    for (i = 0; name != NULL && i < sizeof(words) / sizeof(words[0]); i++) {
+        if (strstr(name, words[i].word) != NULL) {
+            return words[i].ramp;
+        }
+    }
+    if (kd == NULL) {
+        return KIT_SKIN;
+    }
+    kit_palette(pal);
+    for (r = KIT_SKIN; r <= KIT_HAIR; r++) {
+        const u8 *c = pal + (KIT_RAMP_BASE + r * 16 + 12) * 3;
+        long d = 0;
+        int k;
+
+        for (k = 0; k < 3; k++) {
+            long diff = (long)(kd[k] * 63.0f) - c[k];
+
+            d += diff * diff;
+        }
+        if (d < best_d) {
+            best_d = d;
+            best = r;
+        }
+    }
+    return best;
+}
+
+static void read_mtl(const char *dir, const char *name, struct obj_material *m, int *count)
+{
+    u32 size;
+    u8 *text = read_file(dir, name, &size);
+    const char *p = (const char *)text;
+
+    while (p != NULL && *p != '\0') {
+        if (strncmp(p, "newmtl ", 7) == 0 && *count < OBJ_MATERIALS) {
+            sscanf(p + 7, "%47s", m[*count].name);
+            m[*count].has_kd = 0;
+            (*count)++;
+        } else if (strncmp(p, "Kd ", 3) == 0 && *count > 0) {
+            struct obj_material *cur = &m[*count - 1];
+
+            cur->has_kd = sscanf(p + 3, "%f %f %f", &cur->kd[0], &cur->kd[1], &cur->kd[2]) == 3;
+        }
+        p = strchr(p, '\n');
+        p = p != NULL ? p + 1 : NULL;
+    }
+    free(text);
+}
+
+/* bodies/NNN.obj: points ("v x y z"), polygons ("f a b c ...", 1 based,
+ * negative from the end, "a/t/n" taken as a) and materials ("usemtl",
+ * the colours of "mtllib"). y points up in the file and down in the
+ * game; "# aitd scale <n>" sets the units a file unit makes (1000: a
+ * metre in the file is a figure's 1000). A static body, its polygons
+ * shaded in the figures' colours by the way they face. */
+int project_obj_body(const char *dir, const char *name, struct wbuf *out)
+{
+    static s16 pts[OBJ_POINTS][3];
+    static struct { int n, idx[16], ramp; } faces[OBJ_FACES];
+    static struct obj_material mats[OBJ_MATERIALS];
+    u32 size;
+    u8 *text = read_file(dir, name, &size);
+    const char *p = (const char *)text;
+    int np = 0, nf = 0, nm = 0, ramp = KIT_SKIN, i, k;
+    float scale = 1000.0f;
+    s16 b[6] = { 32767, -32767, 32767, -32767, 32767, -32767 };
+
+    if (text == NULL) {
+        error("cannot be read", name);
+        return 0;
+    }
+    while (p != NULL && *p != '\0') {
+        float x, y, z;
+
+        if (sscanf(p, "# aitd scale %f", &x) == 1) {
+            scale = x;
+        } else if (strncmp(p, "mtllib ", 7) == 0) {
+            char lib[200], path[260];
+            const char *slash = strrchr(name, '/');
+
+            sscanf(p + 7, "%199s", lib);
+            snprintf(path, sizeof(path), "%.*s%s", slash != NULL ? (int)(slash - name + 1) : 0, name,
+                     lib);
+            read_mtl(dir, path, mats, &nm);
+        } else if (strncmp(p, "usemtl ", 7) == 0) {
+            char m[48];
+
+            sscanf(p + 7, "%47s", m);
+            ramp = ramp_of(m, NULL);
+            for (i = 0; i < nm; i++) {
+                if (strcmp(mats[i].name, m) == 0 && mats[i].has_kd) {
+                    ramp = ramp_of(NULL, mats[i].kd);
+                }
+            }
+            /* a name that says what it is wins over the colour */
+            if (ramp_of(m, NULL) != KIT_SKIN || strstr(m, "skin") != NULL) {
+                ramp = ramp_of(m, NULL);
+            }
+        } else if (p[0] == 'v' && p[1] == ' ' && sscanf(p + 2, "%f %f %f", &x, &y, &z) == 3) {
+            if (np == OBJ_POINTS) {
+                error("has more than 400 points", name);
+                free(text);
+                return 0;
+            }
+            pts[np][0] = (s16)(x * scale);
+            pts[np][1] = (s16)(-y * scale);
+            pts[np][2] = (s16)(z * scale);
+            np++;
+        } else if (p[0] == 'f' && p[1] == ' ') {
+            const char *q = p + 2;
+            int n = 0;
+
+            if (nf == OBJ_FACES) {
+                error("has more than 400 faces", name);
+                free(text);
+                return 0;
+            }
+            while (n < 16) {
+                char *end;
+                long v = strtol(q, &end, 10);
+
+                if (end == q) {
+                    break;
+                }
+                faces[nf].idx[n++] = (int)(v < 0 ? np + v : v - 1);
+                q = end;
+                while (*q != '\0' && *q != ' ' && *q != '\t' && *q != '\n' && *q != '\r') {
+                    q++;            /* the /t/n part */
+                }
+            }
+            if (n >= 3) {
+                faces[nf].n = n;
+                faces[nf].ramp = ramp;
+                nf++;
+            }
+        }
+        p = strchr(p, '\n');
+        p = p != NULL ? p + 1 : NULL;
+    }
+    free(text);
+    if (np == 0 || nf == 0) {
+        error("has no points or no faces", name);
+        return 0;
+    }
+    for (i = 0; i < np; i++) {
+        for (k = 0; k < 3; k++) {
+            b[k * 2] = pts[i][k] < b[k * 2] ? pts[i][k] : b[k * 2];
+            b[k * 2 + 1] = pts[i][k] > b[k * 2 + 1] ? pts[i][k] : b[k * 2 + 1];
+        }
+    }
+    wb_u16(out, 1);                     /* sorted, static */
+    for (k = 0; k < 6; k++) {
+        wb_u16(out, (u16)b[k]);
+    }
+    wb_u16(out, 0);                     /* no extra block */
+    wb_u16(out, (u16)np);
+    for (i = 0; i < np; i++) {
+        for (k = 0; k < 3; k++) {
+            wb_u16(out, (u16)pts[i][k]);
+        }
+    }
+    wb_u16(out, (u16)nf);
+    for (i = 0; i < nf; i++) {
+        /* light from above and the front: a shade of the ramp */
+        const s16 *a = pts[faces[i].idx[0]], *c1 = pts[faces[i].idx[1]], *c2 = pts[faces[i].idx[2]];
+        float u[3], v[3], n[3], len, light;
+        int shade;
+
+        for (k = 0; k < 3; k++) {
+            u[k] = (float)(c1[k] - a[k]);
+            v[k] = (float)(c2[k] - a[k]);
+        }
+        n[0] = u[1] * v[2] - u[2] * v[1];
+        n[1] = u[2] * v[0] - u[0] * v[2];
+        n[2] = u[0] * v[1] - u[1] * v[0];
+        len = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+        light = len > 0 ? (-n[1] * 0.8f - n[2] * 0.5f + n[0] * 0.3f) : 0;
+        light = len > 0 ? light / (float)sqrt(len) : 0;
+        shade = 9 + (int)(light * 5.0f);
+        shade = shade < 3 ? 3 : shade > 15 ? 15 : shade;
+        wb_u8(out, 1);                  /* polygon */
+        wb_u8(out, (u8)faces[i].n);
+        wb_u8(out, 0);                  /* flat */
+        wb_u8(out, (u8)(KIT_RAMP_BASE + faces[i].ramp * 16 + shade));
+        /* the file's front faces wind the other way on screen once y is down */
+        for (k = faces[i].n - 1; k >= 0; k--) {
+            int at = faces[i].idx[k];
+
+            if (at < 0 || at >= np) {
+                error("has a face with a point it does not have", name);
+                return 0;
+            }
+            wb_u16(out, (u16)(at * 6));
+        }
+    }
+    return 1;
+}
+
+/* bodies/NNN.obj or bodies/NNN.body as LISTBODY.PAK entry NNN. */
+static int pack_bodies(const char *dir, const char *out_dir)
+{
+    static struct wbuf bodies[MAX_ENTRIES];
+    static struct wr_entry e[MAX_ENTRIES];
+    int count = 0, i, ok = 1, missing = 0;
+    char name[64];
+    struct wbuf file;
+
+    memset(e, 0, sizeof(e));
+    for (i = 0; i < MAX_ENTRIES && missing < 32 && ok; i++) {
+        u32 size;
+        u8 *data;
+
+        wb_init(&bodies[i]);
+        snprintf(name, sizeof(name), "bodies/%03d.obj", i);
+        if ((data = read_file(dir, name, &size)) != NULL) {
+            free(data);
+            ok = project_obj_body(dir, name, &bodies[i]);
+        } else {
+            snprintf(name, sizeof(name), "bodies/%03d.body", i);
+            if ((data = read_file(dir, name, &size)) == NULL) {
+                missing++;
+                continue;
+            }
+            wb_bytes(&bodies[i], data, size);
+            free(data);
+        }
+        missing = 0;
+        count = i + 1;
+        e[i].data = bodies[i].data;
+        e[i].size = (u32)bodies[i].size;
+    }
+    if (ok) {
+        wb_init(&file);
+        pak_build(&file, e, count > 0 ? count : 0);
+        ok = count == 0 || write_buffer(out_dir, "LISTBODY.PAK", &file);
+    }
+    for (i = 0; i < MAX_ENTRIES; i++) {
+        wb_free(&bodies[i]);
+    }
+    return ok;
+}
+
 typedef int (*assembler)(const char *text, struct wbuf *out, char *error, size_t error_size);
 
 static int pack_numbered(const char *dir, const char *out_dir, const char *folder,
@@ -1550,7 +1820,7 @@ int project_pack(const char *dir)
     }
     if (!pack_objects(dir, out_dir)
         || !pack_numbered(dir, out_dir, "life", "life", "LISTLIFE.PAK", life_assemble)
-        || !pack_numbered(dir, out_dir, "bodies", "body", "LISTBODY.PAK", NULL)
+        || !pack_bodies(dir, out_dir)
         || !pack_numbered(dir, out_dir, "anims", "anim", "LISTANIM.PAK", NULL)
         || !pack_numbered(dir, out_dir, "tracks", "track", "LISTTRAK.PAK", track_assemble)
         || !pack_resources(dir, out_dir)

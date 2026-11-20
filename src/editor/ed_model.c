@@ -23,7 +23,9 @@
 #include "pak.h"
 #include "r3d.h"
 #include "raster.h"
+#include "game.h"
 #include "editor/ed_ui.h"
+#include "editor/project.h"
 
 static int s_count;
 static int s_entry;
@@ -93,8 +95,16 @@ static void drop_anim(void)
     s_anim_loaded = -1;
 }
 
+static int is_project(void)
+{
+    return game_is_project() && project_dir() != NULL;
+}
+
 static void model_close(void)
 {
+    if (is_project()) {
+        ed_project_models_close();
+    }
     free(s_counts);
     s_counts = NULL;
     if (s_body != NULL) {
@@ -140,6 +150,10 @@ static void load(void)
 
 static void model_key(int sc)
 {
+    if (is_project()) {
+        ed_project_models_key(sc);
+        return;
+    }
     if (sc == ED_KEY_PGUP || sc == ED_KEY_PGDN || sc == 0x1a || sc == 0x1b) {
         s_anim += (sc == ED_KEY_PGDN || sc == 0x1b) ? 1 : -1;    /* also [ and ] */
         if (s_anim < -1) {
@@ -252,6 +266,10 @@ static void render(const struct ed_box *v)
 
 static void model_draw(void)
 {
+    if (is_project()) {
+        ed_project_models_draw(2);
+        return;
+    }
     struct ed_layout l;
     char line[128];
     s16 y, x, ctl;

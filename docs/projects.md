@@ -48,6 +48,7 @@ Change a file, then run `make play` again to see the change.
 | `backgrounds/NN_MM.png` | the background of camera `MM` of floor `NN`, when you have one |
 | `sounds/NNN.wav` | sound `NNN`, a WAVE file |
 | `music/NNN.mid` | music `NNN`, a standard MIDI file |
+| `bodies/NNN.obj` | body `NNN` from an OBJ file, a static model |
 | `bodies/NNN.body` | body `NNN` (3D model), in the engine's format |
 | `anims/NNN.anim` | animation `NNN`, in the engine's format |
 
@@ -242,6 +243,37 @@ is a space.
 The game reads its texts and its font when it starts, so **Build and
 play** after a change starts it again.
 
+## Models and animations
+
+A body can be an OBJ file, `bodies/NNN.obj`, as most 3D programs write
+it: points (`v`), polygons (`f`, up to 16 corners) and materials
+(`usemtl`, with their `Kd` colours from `mtllib`). The pack step makes a
+static body of it, up to 400 points and 400 polygons. `y` points up in
+the file and down in the game, and a file unit is 1000 game units (a
+figure is about 1700 tall) unless a line `# aitd scale <n>` says
+otherwise. Faces are front faces when their corners go round
+anticlockwise seen from outside, as OBJ files have them.
+
+A body keeps its colours in every room, so the pack step paints each
+face in one of the figures' ramps (skin, shirt, trousers, hair), lighter
+or darker by the way it faces: a material named after one of them, or
+with words like `red`, `blue`, `wood`, takes it; otherwise the nearest
+ramp to its `Kd` colour.
+
+Animated bodies, with bones, are still the engine's format
+(`bodies/NNN.body`); the kit's figure is one. Its animations are
+`anims/NNN.anim`.
+
+In a project, the editor's Models tab shows the bodies, the animations
+and the selected animation's key frames, with the body in the pose of
+the selected frame (the wheel turns it; **Play** runs the frames). The
+side panel changes the frame's time (1/60 s), its step (how far the
+object moves during it) and the selected bone's angles, 1024 a turn.
+**Add frame** copies the frame after it, **Delete frame** removes it and
+**New anim** copies the animation as the next number. Bone 0 takes the
+object's own angles in the game. A game reads animations when it starts,
+so **Build and play** starts it again.
+
 ## Sound and music
 
 Sounds are WAVE files, `sounds/NNN.wav`: PCM, 8 or 16 bit, mono or
@@ -308,7 +340,7 @@ writes.
 - Deleting a camera does not rename the pictures and masks of the
   cameras after it (`backgrounds/NN_MM...`): rename them by hand.
 
-- Bodies and animations other than the kit's, except by writing the
+- Animated bodies other than the kit's figure, except by writing the
   engine's format by hand.
 - The interface's art: the in-game menu (Escape) and the inventory show an
   empty screen.

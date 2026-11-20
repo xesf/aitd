@@ -59,6 +59,9 @@ in the `VERSION` file, and `aitd --version` prints it.
   the pack step, and MIDI files, played by the host's synthesizer. A new
   project has a step sound on its walk and a short tune, and the
   editor's Sounds tab lists and plays them.
+- Static bodies from OBJ files, coloured in the figures' colours, and in
+  a project the editor's Models tab edits animations key frame by key
+  frame, bone by bone.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

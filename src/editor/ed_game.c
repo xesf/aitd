@@ -670,6 +670,8 @@ static void restart(void)
     mem_free(g_vars);
     g_vars = NULL;
     memset(g_game_vars, 0, sizeof(g_game_vars));
+    hqr_flush(g_cache_body);    /* the bodies and animations may be new too */
+    hqr_flush(g_cache_anim);
     world_load_objects();
     world_reset_flags();
     text_table_load(text_pak_name(), 0);

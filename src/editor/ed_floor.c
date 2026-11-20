@@ -295,6 +295,7 @@ int ed_floor_save(void)
     const char *dir = project_dir();
     int c, k;
 
+    ed_floor();                 /* a tab that is not the floor's may build first */
     if (dir == NULL || s_floor == NULL || !project_floor_save(dir, s_number, s_floor)) {
         snprintf(s_status, sizeof(s_status), "Not saved: %s", project_error());
         return 0;

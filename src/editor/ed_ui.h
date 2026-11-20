@@ -96,6 +96,10 @@ void ed_font_changed(void);
 void ed_texts_changed(void);
 /* Save, Build and play and Revert buttons from x, y; the y under them. */
 s16 ed_floor_buttons(s16 x, s16 y);
+/* The models viewer of a project (ed_anims.c): bodies and key frames. */
+void ed_project_models_draw(int tab);
+void ed_project_models_key(int scancode);
+void ed_project_models_close(void);
 /* The texts and font viewers of a project (ed_ptext.c), on tab `tab`. */
 void ed_project_texts_draw(int tab);
 void ed_project_texts_key(int scancode);

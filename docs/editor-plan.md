@@ -163,7 +163,9 @@ In this order:
    (M13): sounds/NNN.wav and music/NNN.mid packed, the kit's own step and
    tune, and the Sounds viewer to check and hear them.
 10. Bodies and animations: mesh import, bone selection and keyframes in
-    the model viewer.
+    the model viewer. Done (M14): static bodies from OBJ files, and the
+    models viewer of a project edits key frames bone by bone. With it
+    Phase 4 is done.
 
 ## Phase 5: play-test
 
@@ -194,4 +196,5 @@ game.
 | M11 (done) | Tracks as text, checked against every shipped track, edited with their points on the floor |
 | M12 (done) | A project's texts and its own font, edited and built into the game |
 | M13 (done) | Sound and music: WAVE and MIDI files of the project's own, packed and heard |
-| M14 and later | Bodies and animations, the last of Phase 4 |
+| M14 (done) | Bodies from OBJ files and key frames edited bone by bone: Phase 4 done |
+| M15 | Phase 5: the play-test loop and a project check run without a window |

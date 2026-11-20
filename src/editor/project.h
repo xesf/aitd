@@ -100,6 +100,9 @@ int project_wav_info(const u8 *wav, u32 size, struct project_wav *info);
 int project_wav_mono8(const u8 *wav, u32 size, struct wbuf *out, u8 **pcm, u32 *frames,
                       u32 *rate);
 
+/* A static body from an OBJ file of the project (bodies/NNN.obj). */
+int project_obj_body(const char *dir, const char *name, struct wbuf *out);
+
 /* texts.txt, as a text table (writer.h). */
 int project_texts_load(const char *dir, struct wr_text_table *table);
 int project_texts_save(const char *dir, const struct wr_text_table *table);
