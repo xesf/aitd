@@ -352,17 +352,28 @@ names and the project has not. Warnings are rooms no camera shows and
 rooms no room link reaches from the start room; a script may still
 move the player there.
 
-## The in-game menu
+## Menus and the inventory
+
+A project starts on its title menu: a new game, load a game, or quit.
+Its rows are texts 11 to 13 of `texts.txt`. Left alone for a while,
+the menu draws itself again. **Build and play** in the editor, and
+`--stage=game`, skip it and start in the start room.
 
 Escape opens the game's menu: back to the game, save, load, difficulty,
-music, sound, detail and quit, on a panel the kit draws. Its rows are
-texts 41 to 50 and 53 of `texts.txt` (a new project has them; the
-check warns when one is missing). Quit ends the program, as a project
-has no title menu to go back to.
+music, sound, detail and quit. Its rows are texts 41 to 50 and 53.
+Quit goes back to the title menu, and Quit there ends the program.
+
+The inventory shows the objects the player carries in a framed list,
+the chosen one turning in a window, and its actions beside it. An
+object's actions are the bits of its `found_flags`, and each action's
+name is text 23 plus the bit: 23 Use, 24 Eat or drink, and so on to
+33 Put down. Text 10 says the player cannot carry any more.
+
+The menus, the save screen and the inventory share the kit's window
+frame and colours 1 to 4 of the palette. A new project has every text
+named here; the check warns when one is missing.
 
 ## What is not there yet
 
 - Animated bodies other than the kit's figure, except by writing the
   engine's format by hand.
-- A title menu, and the inventory's art: the inventory shows an empty
-  screen.

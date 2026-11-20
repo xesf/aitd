@@ -62,5 +62,10 @@ void kit_music_tune(struct wbuf *out);
 
 /* The in-game menu's screen, 320 x 200, and its 6 bit palette. */
 void kit_menu_picture(u8 *pixels, u8 *palette);
+/* The window frame sprites (ITD_RESS 0, frame.c): corners, sides, the
+ * plate under the middle and the inventory's arrows, in the interface
+ * colours 1..3. */
+enum { KIT_FRAME_SPRITES = 11 };
+void kit_frame_bank(struct wbuf *out);
 
 #endif /* AITD_KIT_H */

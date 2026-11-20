@@ -69,6 +69,10 @@ in the `VERSION` file, and `aitd --version` prints it.
 - A project's in-game menu (Escape) has a panel and its texts, and its
   Quit ends the program. Deleting a camera in the editor renumbers the
   pictures and masks of the cameras after it.
+- A project has a title menu (new game, load, quit) and a working
+  inventory, both in a window frame the kit draws. A new project has
+  their texts, and the check warns when one is missing. Quit in the
+  in-game menu goes back to the title menu.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

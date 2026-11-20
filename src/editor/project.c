@@ -218,6 +218,12 @@ int project_new(const char *dir)
     }
     if (!write_text(dir, "texts.txt",
                     "@1:New Game\r\n"
+                    "@10:You cannot carry any more.\r\n"
+                    "@11:New game\r\n@12:Load a game\r\n@13:Quit\r\n"
+                    "@20:Found:\r\n@21:Leave it\r\n@22:Take it\r\n"
+                    "@23:Use\r\n@24:Eat or drink\r\n@25:Read\r\n@26:Reload\r\n@27:Fight\r\n"
+                    "@28:Jump\r\n@29:Open or search\r\n@30:Close\r\n@31:Push\r\n@32:Throw\r\n"
+                    "@33:Put down\r\n"
                     "@41:Music off\r\n@42:Music on\r\n@43:Sound off\r\n@44:Sound on\r\n"
                     "@45:Save the game\r\n@46:Load a game\r\n@47:Quit\r\n"
                     "@48:Back to the game\r\n@49:Detail low\r\n@50:Detail high\r\n"
@@ -1746,7 +1752,7 @@ static int pack_resources(const char *dir, const char *out_dir)
     static struct wr_entry e[ENTRIES];
     static u8 menu[64000 + AITD_PALETTE_BYTES];
     static u8 cells[KIT_FONT_CHARS * PROJECT_GLYPH * PROJECT_GLYPH];
-    struct wbuf font, file;
+    struct wbuf font, frame, file;
     static const u8 one = 0;
     int i, ok, cw, ch;
 
@@ -1766,6 +1772,11 @@ static int pack_resources(const char *dir, const char *out_dir)
     }
     e[1].data = font.data;              /* the font, profile font_entry */
     e[1].size = (u32)font.size;
+    /* the window frames, the title menu's and the inventory's (frame.c) */
+    wb_init(&frame);
+    kit_frame_bank(&frame);
+    e[0].data = frame.data;
+    e[0].size = (u32)frame.size;
     /* the in-game menu's screen, and the save screen's (picture.c) */
     kit_menu_picture(menu, menu + 64000);
     e[ITD_RESS_ESCAPE_MENU].data = menu;
@@ -1775,6 +1786,8 @@ static int pack_resources(const char *dir, const char *out_dir)
     wb_init(&file);
     pak_build(&file, e, ENTRIES);
     ok = write_buffer(out_dir, "ITD_RESS.PAK", &file);
+    wb_free(&file);
+    wb_free(&frame);
     wb_free(&font);
     return ok;
 }

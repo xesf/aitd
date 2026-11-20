@@ -815,16 +815,8 @@ int menu_ring_options(void)
 /* Runs the title's own menu; returns -2 for AITD3's, which menu.c draws. */
 int menu_style_run(void)
 {
-    static int s_played;
-
     switch (game_current()->menu_style) {
     case MENU_STYLE_NONE:
-        /* A game made with the engine has no menu to come back to: once
-         * its game is over (Quit in the in-game menu), the program ends. */
-        if (game_is_project() && s_played) {
-            return MENU_RESULT_QUIT;
-        }
-        s_played = 1;
         return MENU_RESULT_NEW_GAME;
     case MENU_STYLE_FRAMED:
         return framed_menu();

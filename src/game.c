@@ -245,7 +245,9 @@ const struct game_profile *game_detect(void)
         s_current = &cd;
     }
     if (s_project) {
-        /* No intro, no menu, no music yet: straight into the start room. */
+        /* No intro: the title menu, then the start room. The interface
+         * is the kit's (project.c): a window frame bank in entry 0, the
+         * menu picture's palette in entry 17. */
         static struct game_profile project;
 
         project = *s_current;
@@ -258,7 +260,12 @@ const struct game_profile *game_detect(void)
         project.boot_intro = NULL;
         project.boot_attract = NULL;
         project.boot_new_game = NULL;
-        project.menu_style = MENU_STYLE_NONE;
+        project.menu_style = MENU_STYLE_FRAMED;
+        project.menu_palette = ITD_RESS_ESCAPE_MENU;
+        project.inventory_style = INVENTORY_FRAMED;
+        project.hyb_frame = 0;
+        project.palette_overlay = NULL;     /* the kit palette has its own 0..15 */
+        project.frame_entry = 0;
         project.menu_music = -1;
         /* music/NNN.mid packed as MUSIC.PAK: General MIDI by the host */
         project.music_source = MUSIC_MIDI;

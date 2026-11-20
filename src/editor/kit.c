@@ -108,6 +108,18 @@ void kit_font(struct wbuf *out)
 
 /* ---- palette ------------------------------------------------------------- */
 
+/* The window colours every screen shares: 1 the chosen row, 2 a panel,
+ * 3 its frame, 4 the other rows (escape.c, the window frames, the title
+ * menu and the inventory). */
+static void interface_colours(u8 *palette)
+{
+    static const u8 colours[4][3] = {
+        { 63, 63, 63 }, { 6, 7, 12 }, { 30, 32, 40 }, { 40, 42, 48 }
+    };
+
+    memcpy(palette + 3, colours, sizeof(colours));
+}
+
 void kit_palette(u8 *out)
 {
     static const u8 ramps[KIT_RAMPS][3] = {
@@ -126,6 +138,7 @@ void kit_palette(u8 *out)
     for (i = 0; i < 16; i++) {          /* 0..15: greys for the interface */
         out[i * 3] = out[i * 3 + 1] = out[i * 3 + 2] = (u8)(i * 63 / 15);
     }
+    interface_colours(out);
     for (k = 0; k < KIT_RAMPS; k++) {   /* 16 shades each, dark to light */
         for (i = 0; i < 16; i++) {
             u8 *p = out + (KIT_RAMP_BASE + k * 16 + i) * 3;
@@ -721,22 +734,12 @@ void kit_menu_picture(u8 *pixels, u8 *palette)
 {
     int x, y, i;
 
-    memset(palette, 0, AITD_PALETTE_BYTES);
+    kit_palette(palette);               /* the rows' colours, 100 for a bar */
     for (i = 0; i < 16; i++) {          /* 16..31: the ground, dark blue-grey */
         palette[(16 + i) * 3] = (u8)(2 + i / 2);
         palette[(16 + i) * 3 + 1] = (u8)(3 + i / 2);
         palette[(16 + i) * 3 + 2] = (u8)(6 + i);
     }
-    palette[1 * 3] = palette[1 * 3 + 1] = palette[1 * 3 + 2] = 63;    /* the chosen row */
-    palette[4 * 3] = 40;                                              /* the other rows */
-    palette[4 * 3 + 1] = 42;
-    palette[4 * 3 + 2] = 48;
-    palette[2 * 3] = 6;                                               /* the panel */
-    palette[2 * 3 + 1] = 7;
-    palette[2 * 3 + 2] = 12;
-    palette[3 * 3] = 30;                                              /* its frame */
-    palette[3 * 3 + 1] = 32;
-    palette[3 * 3 + 2] = 40;
     for (y = 0; y < 200; y++) {
         for (x = 0; x < 320; x++) {
             u8 c = (u8)(16 + (y * 16) / 200);
@@ -745,6 +748,74 @@ void kit_menu_picture(u8 *pixels, u8 *palette)
                 c = (x == 64 || x == 255 || y == 34 || y == 159) ? 3 : 2;
             }
             pixels[y * 320 + x] = c;
+        }
+    }
+}
+
+/* A border colour by its distance from the outer edge: a light line, a
+ * dark band, a light line again and a dark one against the inside. */
+static u8 border(int d)
+{
+    return (u8)(d == 0 || d == 6 ? 3 : 2);
+}
+
+static void sprite_begin(struct wbuf *out, size_t table, int index, int w, int h)
+{
+    wb_set_u16(out, table + (size_t)index * 2, (u16)out->size);
+    wb_u32(out, 0);
+    wb_u16(out, (u16)w);
+    wb_u16(out, (u16)h);
+}
+
+/* Each piece's pixels: the distance to the outside along x, along y (-1
+ * where that side has no border) gives the colour; 0 elsewhere. */
+static void sprite_border(struct wbuf *out, int w, int h, int dx_from, int dy_from)
+{
+    int x, y;
+
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            int dx = dx_from < 0 ? 99 : (dx_from == 0 ? x : w - 1 - x);
+            int dy = dy_from < 0 ? 99 : (dy_from == 0 ? y : h - 1 - y);
+            int d = dx < dy ? dx : dy;
+
+            wb_u8(out, d < 8 ? border(d) : 0);
+        }
+    }
+}
+
+void kit_frame_bank(struct wbuf *out)
+{
+    /* corners top left, top right, bottom left, bottom right */
+    static const int corner[4][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
+    size_t table = out->size;
+    int i, x, y;
+
+    for (i = 0; i < KIT_FRAME_SPRITES; i++) {
+        wb_u16(out, 0);
+    }
+    for (i = 0; i < 4; i++) {
+        sprite_begin(out, table, i, 20, 20);
+        sprite_border(out, 20, 20, corner[i][0], corner[i][1]);
+    }
+    sprite_begin(out, table, 4, 20, 8);             /* top */
+    sprite_border(out, 20, 8, -1, 0);
+    sprite_begin(out, table, 5, 20, 8);             /* bottom */
+    sprite_border(out, 20, 8, -1, 1);
+    sprite_begin(out, table, 6, 8, 20);             /* left */
+    sprite_border(out, 8, 20, 0, -1);
+    sprite_begin(out, table, 7, 8, 20);             /* right */
+    sprite_border(out, 8, 20, 1, -1);
+    sprite_begin(out, table, 8, 40, 8);             /* the plate under the middle */
+    sprite_border(out, 40, 8, -1, 1);
+    for (i = 9; i <= 10; i++) {                     /* arrows: 9 down, 10 up */
+        sprite_begin(out, table, i, 11, 6);
+        for (y = 0; y < 6; y++) {
+            int row = i == 9 ? y : 5 - y;
+
+            for (x = 0; x < 11; x++) {
+                wb_u8(out, x >= row && x <= 10 - row ? 1 : 0);
+            }
         }
     }
 }

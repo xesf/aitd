@@ -131,15 +131,31 @@ static int has_text(const struct check *c, int id)
     return 0;
 }
 
-/* The texts the in-game menu shows (escape.c, aitd.h TEXT_ID_*). */
+/* The texts the menus and the inventory show: the title menu (menu_styles.c),
+ * the in-game menu (escape.c, aitd.h TEXT_ID_*) and the inventory's
+ * actions (inventory.c, 23 + the action's bit). */
 static void menu_texts(struct check *c)
 {
-    static const int ids[] = { 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 53 };
+    static const struct {
+        int first, last;
+        const char *where;
+    } ranges[] = {
+        { 11, 13, "the title menu" },
+        { 23, 33, "the inventory (an action's name)" },
+        { 41, 50, "the in-game menu (Escape)" },
+        { 53, 53, "the in-game menu (Escape)" }
+    };
     size_t i;
+    int id;
 
-    for (i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
-        if (!has_text(c, ids[i])) {
-            say(c, 0, "texts.txt", "has no text %d, which the in-game menu (Escape) shows", ids[i], 0);
+    for (i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++) {
+        for (id = ranges[i].first; id <= ranges[i].last; id++) {
+            if (!has_text(c, id)) {
+                char what[120];
+
+                snprintf(what, sizeof(what), "has no text %%d, which %s shows", ranges[i].where);
+                say(c, 0, "texts.txt", what, id, 0);
+            }
         }
     }
 }
