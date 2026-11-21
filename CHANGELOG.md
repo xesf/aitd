@@ -83,6 +83,11 @@ in the `VERSION` file, and `aitd --version` prints it.
   written that way. The editor colours scripts and tracks, and shows the
   track that goes with a life script beside it, for a project and for
   the shipped games.
+- The Rooms tab makes a new room beside the selected one, on any of its
+  four sides. The new room has four walls, a door through the wall it
+  shares with the old room, a room link on each side of the door and a
+  camera of its own. The tab also changes a room's position and shows
+  the floor's other rooms round the selected one.
 
 ### Changed
 - The Vita build is one package, `aitd.vpk`, for every game. It lists the

@@ -366,6 +366,19 @@ rooms of the floor the game is on, from above:
   drag one of its corners to size it. The wheel zooms.
 - The side panel shows the selected box's values, and makes, copies and
   deletes boxes and zones.
+- Under the box values are the selected room's position, in tenths, and
+  **New room**. Its buttons **+X**, **-X**, **+Z** and **-Z** make a
+  room on that side of the selected room, in the room's own axes, as
+  the plan shows them. The new room has the same size and four walls,
+  and its wall on that side lies on the old room's wall. A door 1200
+  units wide goes through the middle of both walls. Each room gets a
+  room link zone in the door, on the side nearer the other room, with a
+  gap between the two so that a step through one does not land in the
+  other. A new camera in a corner of the new room shows it. Make the
+  floor's rooms this way and the doors and links stay right; a room
+  moved afterwards needs its door and links moved with it.
+- The plan also shows the floor's other rooms at the same height, dim,
+  with their numbers.
 - **Save** writes `floorNN.txt`. The editor writes the whole file, so the
   comments in it are lost.
 - **Build and play** saves, builds the project, reloads the floor and

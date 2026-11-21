@@ -530,6 +530,180 @@ void project_room_bounds(const struct wr_room *r, s16 *out)
     }
 }
 
+/* ---- a room next to another --------------------------------------------- */
+
+enum { WALL = 200, DOOR_HALF = 600 };
+
+/* Takes the rectangle x1 x2 z1 z2 out of the room's collision boxes: a
+ * box it overlaps is replaced by the up to four pieces round it. 0 when
+ * the room has no room for the pieces. */
+static int carve(struct wr_room *r, const s16 *hole)
+{
+    int i;
+
+    for (i = 0; i < r->hardcol_count; i++) {
+        struct wr_box b = r->hardcol[i], piece;
+        s16 *z = b.zv;
+        int k, n = 0;
+        struct wr_box pieces[4];
+
+        if (z[0] >= hole[1] || z[1] <= hole[0] || z[4] >= hole[3] || z[5] <= hole[2]) {
+            continue;
+        }
+        /* along x, the whole depth; then along z, what lies over the hole */
+        piece = b;
+        if (z[0] < hole[0]) {
+            piece.zv[1] = hole[0];
+            pieces[n++] = piece;
+        }
+        piece = b;
+        if (z[1] > hole[1]) {
+            piece.zv[0] = hole[1];
+            pieces[n++] = piece;
+        }
+        piece = b;
+        piece.zv[0] = z[0] > hole[0] ? z[0] : hole[0];
+        piece.zv[1] = z[1] < hole[1] ? z[1] : hole[1];
+        if (z[4] < hole[2]) {
+            struct wr_box p = piece;
+
+            p.zv[5] = hole[2];
+            pieces[n++] = p;
+        }
+        if (z[5] > hole[3]) {
+            struct wr_box p = piece;
+
+            p.zv[4] = hole[3];
+            pieces[n++] = p;
+        }
+        if (r->hardcol_count - 1 + n > PROJECT_BOXES) {
+            return 0;
+        }
+        memmove(&r->hardcol[i], &r->hardcol[i + 1],
+                sizeof(r->hardcol[0]) * (size_t)(r->hardcol_count - i - 1));
+        r->hardcol_count--;
+        for (k = 0; k < n; k++) {
+            r->hardcol[r->hardcol_count++] = pieces[k];
+        }
+        i--;
+    }
+    return 1;
+}
+
+static void add_zone(struct wr_room *r, const s16 *xz, s16 room)
+{
+    struct wr_box *b = &r->zones[r->zone_count++];
+
+    memset(b, 0, sizeof(*b));
+    b->zv[0] = xz[0];
+    b->zv[1] = xz[1];
+    b->zv[2] = -2400;
+    b->zv[3] = 0;
+    b->zv[4] = xz[2];
+    b->zv[5] = xz[3];
+    b->type = ZONE_ROOM_LINK;
+    b->param = room;
+}
+
+int project_room_add(struct project_floor *f, int from, int side)
+{
+    static const s16 head[9] = { 76, 896, 0, 0, 0, 0, 1280, 286, 239 };
+    struct wr_room *a, *nr;
+    s16 b[4], wall[4], door_a[4], door_b[4], zone_a[4], zone_b[4], offset[2] = { 0, 0 };
+    int n = f->room_count, axis = side >> 1, sign = (side & 1) ? -1 : 1, i, c;
+    int lo = axis ? 2 : 0, lat = axis ? 0 : 2, edge, extent, centre;
+
+    if (from < 0 || from >= n || side < 0 || side > 3) {
+        snprintf(s_error, sizeof(s_error), "there is no room %d", from);
+        return -1;
+    }
+    if (n >= PROJECT_ROOMS || f->camera_count >= PROJECT_CAMERAS
+        || f->rooms[from].zone_count >= PROJECT_BOXES) {
+        snprintf(s_error, sizeof(s_error), "the floor has no room for another room");
+        return -1;
+    }
+    a = &f->rooms[from];
+    project_room_bounds(a, b);
+    extent = b[lo + 1] - b[lo];
+    if (extent <= 2 * WALL || b[lat + 1] - b[lat] <= 2 * DOOR_HALF + 2 * WALL) {
+        snprintf(s_error, sizeof(s_error), "room %d is too small for a door", from);
+        return -1;
+    }
+
+    /* the new room has the same size, and its wall on this side lies on
+     * the room's own wall */
+    nr = &f->rooms[n];
+    memset(nr, 0, sizeof(*nr));
+    nr->hardcol = f->boxes[n];
+    nr->zones = f->zones[n];
+    for (i = 0; i < 4; i++) {
+        struct wr_box *w = &nr->hardcol[nr->hardcol_count++];
+
+        memset(w, 0, sizeof(*w));
+        w->zv[0] = b[0];
+        w->zv[1] = b[1];
+        w->zv[2] = -2400;
+        w->zv[3] = 0;
+        w->zv[4] = b[2];
+        w->zv[5] = b[3];
+        w->type = HARDCOL_BLOCK;
+        /* 0 and 1 the walls across x, 2 and 3 the walls across z */
+        if (i < 2) {
+            w->zv[i == 0 ? 1 : 0] = (s16)(i == 0 ? b[0] + WALL : b[1] - WALL);
+        } else {
+            w->zv[i == 2 ? 5 : 4] = (s16)(i == 2 ? b[2] + WALL : b[3] - WALL);
+        }
+    }
+    offset[axis] = (s16)(sign * (extent - WALL));
+    nr->x = (s16)(a->x + offset[0] / 10);
+    nr->y = a->y;
+    nr->z = (s16)(a->z - offset[1] / 10);
+
+    /* the door: the wall's middle, in both rooms' frames. Each room's link
+     * is the half of the wall's depth nearer the other room, less a gap,
+     * so that a step through one does not land in the other. */
+    edge = sign > 0 ? b[lo + 1] : b[lo];
+    centre = (b[lat] + b[lat + 1]) / 2;
+    wall[lat] = (s16)(centre - DOOR_HALF);
+    wall[lat + 1] = (s16)(centre + DOOR_HALF);
+    memcpy(door_a, wall, sizeof(wall));
+    memcpy(zone_a, wall, sizeof(wall));
+    memcpy(zone_b, wall, sizeof(wall));
+    door_a[lo] = (s16)(sign > 0 ? edge - WALL : edge);
+    door_a[lo + 1] = (s16)(sign > 0 ? edge : edge + WALL);
+    zone_a[lo] = (s16)(sign > 0 ? edge - WALL / 4 : edge);
+    zone_a[lo + 1] = (s16)(sign > 0 ? edge : edge + WALL / 4);
+    memcpy(door_b, door_a, sizeof(door_a));
+    door_b[lo] = (s16)(door_a[lo] - offset[axis]);
+    door_b[lo + 1] = (s16)(door_a[lo + 1] - offset[axis]);
+    /* the far side of the new room's wall, from the old room's side */
+    zone_b[lo] = (s16)(sign > 0 ? door_b[lo] : door_b[lo + 1] - WALL / 4);
+    zone_b[lo + 1] = (s16)(sign > 0 ? door_b[lo] + WALL / 4 : door_b[lo + 1]);
+    if (!carve(a, door_a) || !carve(nr, door_b)) {
+        snprintf(s_error, sizeof(s_error), "room %d has too many boxes for a door", from);
+        return -1;
+    }
+    add_zone(a, zone_a, (s16)n);
+    add_zone(nr, zone_b, (s16)from);
+    f->room_count = n + 1;
+
+    /* a camera in a corner of the new room, looking at its middle */
+    c = f->camera_count++;
+    memset(&f->cameras[c], 0, sizeof(f->cameras[c]));
+    memcpy(f->cameras[c].head, head, sizeof(head));
+    {
+        s16 cx = (s16)(b[1] - 600), cz = (s16)(b[2] + 600), cy = -2600, *h = f->cameras[c].head;
+
+        h[3] = (s16)(nr->x + cx / 10);
+        h[4] = (s16)(nr->y - cy / 10);
+        h[5] = (s16)(nr->z - cz / 10);
+        kit_aim(cx, cy, cz, (s16)((b[0] + b[1]) / 2), -800, (s16)((b[2] + b[3]) / 2), &h[0], &h[1]);
+    }
+    f->cameras[c].views[0] = n;
+    f->cameras[c].view_count = 1;
+    return n;
+}
+
 /* A view's four lists (formats.md, "Camera record"): the mask zones, the
  * camera zone over the room's bounds (tenths), no background animations,
  * and a view rectangle over everything. */

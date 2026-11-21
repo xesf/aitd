@@ -31,6 +31,7 @@ static int s_generation = -1;
 static int s_room, s_room_first;
 static int s_selected = -1;     /* a box: hardcol first, then the zones */
 static int s_list_first;
+static char s_message[96];
 
 /* the plan view */
 static struct ed_box s_view;
@@ -142,6 +143,39 @@ static int corner_at(const s16 *z, s16 mx, s16 my)
     return 0;
 }
 
+/* The floor's other rooms at the same height, in this room's frame,
+ * with their numbers, so that the selected room is seen among them. */
+static void neighbours(void)
+{
+    const struct wr_room *r = room();
+    int j, i;
+
+    for (j = 0; j < s_floor->room_count; j++) {
+        const struct wr_room *o = &s_floor->rooms[j];
+        long dx = (long)(o->x - r->x) * 10, dz = -(long)(o->z - r->z) * 10;
+        s16 b[4];
+        char label[8];
+
+        if (j == s_room || o->y != r->y) {
+            continue;
+        }
+        for (i = 0; i < o->hardcol_count; i++) {
+            const s16 *z = o->hardcol[i].zv;
+            s16 moved[6];
+
+            moved[0] = (s16)(z[0] + dx);
+            moved[1] = (s16)(z[1] + dx);
+            moved[4] = (s16)(z[4] + dz);
+            moved[5] = (s16)(z[5] + dz);
+            outline(moved, g_ed.dim);
+        }
+        project_room_bounds(o, b);
+        snprintf(label, sizeof(label), "%d", j);
+        ed_text((s16)(px((b[0] + b[1]) / 2 + dx) - 4), (s16)(py((b[2] + b[3]) / 2 + dz) - 4), label,
+                g_ed.grey);
+    }
+}
+
 static void plan(void)
 {
     int n = box_count(), i, zone, picked = -1;
@@ -150,6 +184,7 @@ static void plan(void)
 
     ed_rect(s_view.x1, s_view.y1, s_view.x2, s_view.y2, g_ed.black);
     raster_set_clip(s_view.x1, s_view.y1, s_view.x2, s_view.y2);
+    neighbours();
     for (i = 0; i < n; i++) {
         struct wr_box *b = box_at(i, &zone);
 
@@ -338,6 +373,64 @@ static void delete_box(void)
     ed_floor_changed();
 }
 
+static void new_room(int side)
+{
+    int n = project_room_add(s_floor, s_room, side);
+
+    if (n < 0) {
+        snprintf(s_message, sizeof(s_message), "%s", project_error());
+        return;
+    }
+    snprintf(s_message, sizeof(s_message), "room %d made, with a door and camera %d", n,
+             s_floor->camera_count - 1);
+    s_room = n;
+    s_selected = -1;
+    ed_list_follow(&s_room);
+    ed_floor_changed();
+    fit();
+}
+
+/* The selected room: its place, and a new room beside it. */
+static void room_panel(const struct ed_box *side)
+{
+    static const char *const names[3] = { "X", "Z", "Y" };
+    static const char *const sides[4] = { "+X", "-X", "+Z", "-Z" };
+    struct wr_room *r = room();
+    s16 row = (s16)(ed_widget_height() + 3), x = (s16)(side->x1 + 4);
+    s16 y = (s16)(side->y2 - 2 * ed_line() - 4 * row - 4);
+    s16 *place[3];
+    char line[80];
+    int i, v;
+
+    if (r == NULL) {
+        return;
+    }
+    place[0] = &r->x;
+    place[1] = &r->z;
+    place[2] = &r->y;
+    ed_rect(side->x1, (s16)(y - 3), side->x2, (s16)(y - 3), g_ed.grey);
+    snprintf(line, sizeof(line), "room %d, in tenths", s_room);
+    ed_text(x, y, line, g_ed.accent);
+    y = (s16)(y + ed_line() + 2);
+    for (i = 0; i < 3; i++) {
+        v = *place[i];
+        if (ed_number((s16)(x + (i & 1) * 150), (s16)(y + (i >> 1) * row), names[i], &v, -32000,
+                      32000, 10)) {
+            *place[i] = (s16)v;
+            ed_floor_changed();
+        }
+    }
+    y = (s16)(y + 2 * row);
+    ed_text(x, (s16)(y + 2), "New room", g_ed.white);
+    for (i = 0; i < 4; i++) {
+        if (ed_button((s16)(x + 72 + i * 40), y, sides[i])) {
+            new_room(i);
+        }
+    }
+    y = (s16)(y + row);
+    ed_text(x, y, s_message, g_ed.grey);
+}
+
 static void inspector(const struct ed_box *side)
 {
     static const char *const names[6] = { "X1", "X2", "Y1", "Y2", "Z1", "Z2" };
@@ -454,8 +547,10 @@ static void rooms_draw(void)
     if (ed_list(rooms_box.x1, y, rooms_box.x2, rooms_box.y2, s_floor->room_count, &s_room,
                 &s_room_first, room_row) || s_room != old_room) {
         s_selected = -1;
+        s_message[0] = '\0';
         fit();
     }
+    room_panel(&l.side);
     boxes_box.x1 = (s16)(rooms_box.x2 + 2);
     boxes_box.x2 = (s16)(l.bottom.x1 + 479);
     boxes_box.y1 = l.bottom.y1;

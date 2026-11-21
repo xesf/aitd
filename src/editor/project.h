@@ -65,6 +65,14 @@ int project_box_pixels(const struct project_floor *f, int c, int room, int box, 
 /* Writes the drawing as backgrounds/NN_MM_draft.png, to paint over. */
 int project_export_draft(const char *dir, int floor, const struct project_floor *f, int c);
 
+/* Adds a room beside room `from`, the same size, with four walls: side 0
+ * past its largest x, 1 past its smallest x, 2 past its largest z, 3 past
+ * its smallest z. Its wall on that side lies on the room's own wall, a
+ * door goes through both, a room link zone on each side of the door leads
+ * to the other room, and a new camera shows the new room. Returns the new
+ * room, or -1 (project_error). */
+int project_room_add(struct project_floor *f, int from, int side);
+
 /* The bounds of a room's collision boxes: x1 x2 z1 z2. */
 void project_room_bounds(const struct wr_room *room, s16 *out);
 

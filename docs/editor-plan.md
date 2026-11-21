@@ -207,3 +207,4 @@ Done (M15).
 | M17 (done) | A project's title menu and inventory, in the kit's window frame |
 | M18 (done) | Animated bodies from OBJ files with bones, and animations checked against them |
 | M19 (done) | Scripts with IF, ELSE and ENDIF blocks, coloured, with their track beside them |
+| M20 (done) | New rooms from the Rooms tab, joined to the old room by a door |
