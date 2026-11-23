@@ -36,7 +36,10 @@
 enum { MAX_FILES = 256 };
 
 static int s_bodies[MAX_FILES], s_body_count, s_body_row, s_body_first;
+/* s_anims is the animations of the selected body (the ones whose bone
+ * count is its own); s_all is every file in anims/, with its bone count. */
 static int s_anims[MAX_FILES], s_anim_count, s_anim_row, s_anim_first;
+static int s_all[MAX_FILES], s_all_bones[MAX_FILES], s_all_count;
 static int s_frame, s_frame_first, s_bone, s_scanned;
 static int s_play;
 static u32 s_play_since;
@@ -92,7 +95,7 @@ static void scan(void)
     char name[64];
     int n;
 
-    s_body_count = s_anim_count = 0;
+    s_body_count = s_all_count = 0;
     for (n = 0; n < MAX_FILES; n++) {
         snprintf(name, sizeof(name), "bodies/%03d.body", n);
         if (exists(name)) {
@@ -105,7 +108,19 @@ static void scan(void)
         }
         snprintf(name, sizeof(name), "anims/%03d.anim", n);
         if (exists(name)) {
-            s_anims[s_anim_count++] = n;
+            char path[1200];
+            FILE *f;
+            u8 head[4] = { 0, 0, 0, 0 };
+
+            snprintf(path, sizeof(path), "%s/%s", project_dir(), name);
+            if ((f = fopen(path, "rb")) != NULL) {
+                if (fread(head, 1, 4, f) != 4) {
+                    head[2] = head[3] = 0;
+                }
+                fclose(f);
+            }
+            s_all[s_all_count] = n;
+            s_all_bones[s_all_count++] = head[2] | head[3] << 8;
         }
     }
     s_scanned = 1;
@@ -260,6 +275,38 @@ static int body_bones(void)
     return info.bone_count;
 }
 
+/* The animations that fit the selected body; the selection stays on the
+ * loaded one when it is among them, else moves to the first. */
+static void refilter(void)
+{
+    int i, bones = body_bones(), keep = -1;
+
+    s_anim_count = 0;
+    for (i = 0; i < s_all_count; i++) {
+        if (bones > 0 && s_all_bones[i] == bones) {
+            if (s_all[i] == s_anim_loaded) {
+                keep = s_anim_count;
+            }
+            s_anims[s_anim_count++] = s_all[i];
+        }
+    }
+    if (keep >= 0) {
+        s_anim_row = keep;
+    } else {
+        s_anim_row = 0;
+        s_anim_first = 0;
+        if (s_anim_count > 0) {
+            load_anim(s_anims[0]);
+        } else {
+            save_anim();
+            free(s_anim);
+            s_anim = NULL;
+            s_anim_loaded = -1;
+            s_anim_dirty = 0;
+        }
+    }
+}
+
 /* A copy of the selected animation as the next number; or, when its
  * bones are not the selected body's, one frame of that body standing
  * still, to pose from. */
@@ -267,7 +314,7 @@ static void new_anim(void)
 {
     char path[1200], dir[1200];
     FILE *f;
-    int n = s_anim_count > 0 ? s_anims[s_anim_count - 1] + 1 : 0;
+    int n = s_all_count > 0 ? s_all[s_all_count - 1] + 1 : 0;
     int bones = body_bones(), rest = bones > 0 && bones != anim_bones();
     u8 *data = s_anim;
     u32 size = s_anim_size;
@@ -300,7 +347,11 @@ static void new_anim(void)
         return;
     }
     scan();
-    s_anim_row = s_anim_count - 1;
+    s_anim_loaded = n;
+    refilter();
+    for (s_anim_row = 0; s_anim_row < s_anim_count - 1 && s_anims[s_anim_row] != n;) {
+        s_anim_row++;
+    }
     ed_list_follow(&s_anim_row);
     load_anim(n);
     if (rest) {
@@ -457,9 +508,7 @@ void ed_project_models_draw(int tab)
         if (s_body_count > 0) {
             load_body(s_bodies[0]);
         }
-        if (s_anim_count > 0) {
-            load_anim(s_anims[0]);
-        }
+        refilter();
     }
     pose_and_draw(&l.view);
     side(&l.side);
@@ -469,10 +518,11 @@ void ed_project_models_draw(int tab)
     y = ed_panel(&col, "Bodies");
     if (ed_list(col.x1, y, col.x2, col.y2, s_body_count, &s_body_row, &s_body_first, body_row)) {
         load_body(s_bodies[s_body_row]);
+        refilter();
     }
     col.x1 = (s16)(col.x2 + 2);
     col.x2 = (s16)(col.x1 + 119);
-    y = ed_panel(&col, "Animations");
+    y = ed_panel(&col, "Body's anims");
     if (ed_list(col.x1, y, col.x2, col.y2, s_anim_count, &s_anim_row, &s_anim_first, anim_row)) {
         load_anim(s_anims[s_anim_row]);
     }

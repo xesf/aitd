@@ -303,7 +303,8 @@ object, or a script, that plays an animation with another number of
 bones on its body.
 
 In a project, the editor's Models tab shows the bodies, the animations
-and the selected animation's key frames, with the body in the pose of
+that fit the selected body (those with as many bones as it has) and the
+selected animation's key frames, with the body in the pose of
 the selected frame (the wheel turns it; **Play** runs the frames). The
 side panel changes the frame's time (1/60 s), its step (how far the
 object moves during it) and the selected bone's angles, 1024 a turn.
