@@ -113,7 +113,12 @@ static void draw_frames(void)
     }
     raster_set_clip(0, 0, 319, 199);
     for (i = 0; i < 3; i++) {
-        hyb_render(i, s_frame_x[type * 3 + i], s_frame_y[type * 3 + i], data);
+        if (game_current()->hyb_frame) {
+            hyb_render(i, s_frame_x[type * 3 + i], s_frame_y[type * 3 + i], data);
+        } else {
+            /* the DOS release keeps these as old style sprites */
+            old_sprite_draw(s_frame_x[type * 3 + i], s_frame_y[type * 3 + i], i, data, 1);
+        }
     }
 }
 

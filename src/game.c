@@ -231,6 +231,7 @@ const struct game_profile *game_detect(void)
         dos.background_header = 0;          /* 64000 pixels, 6 bit palette */
         dos.palette_source = PALETTE_CAMERA_6BIT;
         dos.font_format = FONT_BITMAP;     /* the older titles' font */
+        dos.hyb_frame = 0;                 /* and their 16 bit offset sprites */
         s_current = &dos;
     }
     if (s_current->id == GAME_AITD1 && file_present("000000.VOC")) {
