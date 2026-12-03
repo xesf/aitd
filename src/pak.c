@@ -337,19 +337,68 @@ void *pak_read_entry(struct pak *pak, int index, u32 *out_size)
     return block;
 }
 
-void *pak_load(const char *name, int index, u32 *out_size)
-{
-    struct pak pak;
-    void *block;
+/*
+ * Open containers, kept between loads. A camera change reads one background
+ * from CAMERA##.PAK and then, entry by entry, its masks and light from the
+ * same file, and every pak_load used to open the file again and read its
+ * directory. That is a few dozen opens for each camera, which is slow on a
+ * memory card. The last few containers stay open instead. Whatever writes a
+ * container, or puts a file where the engine looks first, calls
+ * pak_cache_flush.
+ */
+enum { CACHE_SIZE = 4 };
 
-    if (!pak_open(&pak, name)) {
+static struct {
+    char name[64];
+    struct pak pak;
+    int used;
+} s_cache[CACHE_SIZE];
+static int s_cache_next;
+
+void pak_cache_flush(void)
+{
+    int i;
+
+    for (i = 0; i < CACHE_SIZE; i++) {
+        if (s_cache[i].used) {
+            pak_close(&s_cache[i].pak);
+            s_cache[i].used = 0;
+        }
+    }
+}
+
+/* The cached container called `name`, opened now when it is not there. */
+static struct pak *cache_get(const char *name)
+{
+    int i;
+
+    if (strlen(name) >= sizeof(s_cache[0].name)) {
         return NULL;
     }
+    for (i = 0; i < CACHE_SIZE; i++) {
+        if (s_cache[i].used && strcmp(s_cache[i].name, name) == 0) {
+            return &s_cache[i].pak;
+        }
+    }
+    i = s_cache_next;
+    s_cache_next = (s_cache_next + 1) % CACHE_SIZE;
+    if (s_cache[i].used) {
+        pak_close(&s_cache[i].pak);
+        s_cache[i].used = 0;
+    }
+    if (!pak_open(&s_cache[i].pak, name)) {
+        return NULL;
+    }
+    snprintf(s_cache[i].name, sizeof(s_cache[i].name), "%s", name);
+    s_cache[i].used = 1;
+    return &s_cache[i].pak;
+}
 
-    block = pak_read_entry(&pak, index, out_size);
-    pak_close(&pak);
+void *pak_load(const char *name, int index, u32 *out_size)
+{
+    struct pak *pak = cache_get(name);
 
-    return block;
+    return pak != NULL ? pak_read_entry(pak, index, out_size) : NULL;
 }
 
 /*
@@ -361,16 +410,16 @@ void *pak_load(const char *name, int index, u32 *out_size)
  */
 int pak_load_into(const char *name, int index, void *dest, u32 dest_size)
 {
-    struct pak pak;
+    struct pak *pak = cache_get(name);
     u32 size = 0;
     void *block;
     int ok = 0;
 
-    if (!pak_open(&pak, name)) {
+    if (pak == NULL) {
         return 0;
     }
 
-    block = pak_read_entry(&pak, index, &size);
+    block = pak_read_entry(pak, index, &size);
 
     if (block != NULL && size <= dest_size) {
         memcpy(dest, block, size);
@@ -378,7 +427,6 @@ int pak_load_into(const char *name, int index, void *dest, u32 dest_size)
     }
 
     mem_free(block);
-    pak_close(&pak);
 
     return ok;
 }

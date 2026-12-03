@@ -66,9 +66,13 @@ void *pak_read_entry(struct pak *pak, int index, u32 *out_size);
 
 int pak_load_into(const char *name, int index, void *dest, u32 dest_size);
 
-/* Convenience: open, read one entry, close. This is what pak_load_entry
- * (0x414760) does via file_load_alloc. */
+/* Convenience: read one entry of a container (pak_load_entry, 0x414760, via
+ * file_load_alloc). The last few containers stay open between calls. */
 void *pak_load(const char *name, int index, u32 *out_size);
+
+/* Closes the containers pak_load and pak_load_into keep open. Call it after
+ * writing a container or a file the engine reads before the data folder. */
+void pak_cache_flush(void);
 
 /* Standalone decompressor, mirroring pak_unpack (0x425dca). Returns 0 when
  * the method is unsupported. */

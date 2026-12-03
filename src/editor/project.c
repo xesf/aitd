@@ -41,6 +41,7 @@
 #include <string.h>
 
 #include "aitd.h"
+#include "pak.h"
 #include "platform.h"
 #include "world.h"
 #include "editor/kit.h"
@@ -2158,6 +2159,8 @@ int project_pack(const char *dir)
     int floor, any = 0, r;
     u16 defines[70];
     s16 vars[256];
+
+    pak_cache_flush();          /* the files are written again below */
 
     s_error[0] = '\0';
     if ((ini = read_file(dir, "project.ini", &size)) == NULL) {

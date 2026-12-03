@@ -9,6 +9,7 @@
 
 #include "aitd.h"
 #include "platform.h"
+#include "pak.h"
 #include "editor/writer.h"
 
 void wb_init(struct wbuf *b)
@@ -126,6 +127,7 @@ int edit_save(const char *name, const u8 *data, size_t size)
     FILE *f;
     size_t written;
 
+    pak_cache_flush();          /* the saved file is read first from now on */
     platform_make_dir(edit_dir());
     snprintf(path, sizeof(path), "%s/%s", edit_dir(), name);
     f = fopen(path, "wb");
