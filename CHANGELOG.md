@@ -7,6 +7,8 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
 ### Added
 - The editor (F10) has its own 640 x 480 screen on macOS, Linux, Windows
   and the web, and works with the mouse: click the tabs and lists, scroll
@@ -95,6 +97,18 @@ in the `VERSION` file, and `aitd --version` prints it.
   choose. The six per-game packages and their title IDs AITD00002 to
   AITD00006 are gone; delete those bubbles and keep each game's data folder.
   The LiveArea art is the Alone in the Dark art in `platforms/vita/sce_sys`.
+- The Models tab of a project lists only the animations that fit the
+  selected body, those with as many bones as it has.
+- The engine keeps the last four PAK containers open between loads, in
+  place of opening a container and reading its directory for every
+  entry. A camera change in Time Gate used to open the same file a
+  dozen times; this matters most on the Vita's memory card.
+
+### Fixed
+- Opening the inventory in the DOS release of Alone in the Dark 3 crashed.
+  The frames were drawn as HYB sprites, but that release keeps them as
+  sprites with 16 bit offsets. Its documents no longer draw HYB arrows
+  from that bank either.
 
 ## [0.4.1] - 2026-11-03
 
