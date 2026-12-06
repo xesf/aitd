@@ -7,6 +7,8 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 ### Added
 - Android: `make android` builds one APK for every game, with a game
   chooser like the Vita's, gamepad and keyboard input and AAudio sound.
