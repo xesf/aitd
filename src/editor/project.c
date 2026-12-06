@@ -2171,7 +2171,8 @@ int project_pack(const char *dir)
     platform_make_dir(out_dir);
     {
         /* the project's own settings, and where its sources are */
-        char full[1024], line[1100];
+        /* realpath writes up to PATH_MAX (4096 on Linux and Android). */
+        char full[4096], line[4200];
         struct wbuf b2;
 
 #ifdef _WIN32

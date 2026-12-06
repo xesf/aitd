@@ -7,6 +7,10 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+### Fixed
+- Building a project no longer risks overflowing the buffer that takes
+  the project folder's full path on Linux.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added
