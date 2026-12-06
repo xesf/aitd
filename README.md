@@ -37,6 +37,7 @@ The engine is plain C99. Each platform has a small backend in
 | Web browsers | `make web` | [platforms/web](platforms/web/README.md) | in Chrome |
 | PlayStation Portable | `make psp` | [platforms/psp](platforms/psp/README.md) | in PPSSPP |
 | PlayStation Vita | `make vita` | [platforms/vita](platforms/vita/README.md) | builds only |
+| Android | `make android` | [platforms/android](platforms/android/README.md) | on a device |
 | iOS, iPadOS | `make ios` | [platforms/ios](platforms/ios/README.md) | builds only |
 
 `make dist` builds every platform whose toolchain is installed and puts

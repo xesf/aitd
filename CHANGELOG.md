@@ -7,6 +7,12 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+### Added
+- Android: `make android` builds one APK for every game, with a game
+  chooser like the Vita's, gamepad and keyboard input and AAudio sound.
+  `make android-install` and `make android-data` put the APK and the
+  games on a connected device.
+
 ### Fixed
 - Building a project no longer risks overflowing the buffer that takes
   the project folder's full path on Linux.

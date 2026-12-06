@@ -11,6 +11,7 @@
 #   make win9x         Windows 95 and 98, with Open Watcom
 #   make psp           PlayStation Portable, with the pspdev toolchain
 #   make vita          PlayStation Vita, with VitaSDK
+#   make android       Android APK, with the SDK's NDK and build-tools
 #   make dist          every target that builds here, packaged in dist/
 #
 # The version comes from the VERSION file; CHANGELOG.md lists the changes.
@@ -198,6 +199,25 @@ vita:
 	VITASDK=$(VITASDK) PATH="$(VITASDK)/bin:$$PATH" cmake -S platforms/vita -B $(BUILD)/vita \
 	    -DCMAKE_BUILD_TYPE=Release
 	VITASDK=$(VITASDK) PATH="$(VITASDK)/bin:$$PATH" cmake --build $(BUILD)/vita --parallel
+
+# Android: build/android/aitd.apk (arm64-v8a, armeabi-v7a, x86_64), one APK
+# for every game. Needs the Android SDK with an NDK; see
+# platforms/android/README.md. android-install installs it on the device
+# adb sees; android-data copies data/<GAME> folders to the app's folder
+# (GAMES=... picks some; ADB_SERIAL picks the device when there are several).
+ANDROID_DATA := /sdcard/Android/data/io.github.xesf.aitd/files
+ADB := adb $(if $(ADB_SERIAL),-s $(ADB_SERIAL))
+GAMES ?= $(notdir $(wildcard data/*))
+.PHONY: android android-install android-data
+android:
+	sh platforms/android/build.sh $(VERSION)
+
+android-install: android
+	$(ADB) install -r $(BUILD)/android/aitd.apk
+
+android-data:
+	$(ADB) shell mkdir -p $(ANDROID_DATA)
+	for g in $(GAMES); do $(ADB) push data/$$g $(ANDROID_DATA)/ || exit 1; done
 
 # iOS and iPadOS: an app bundle for the simulator (ios-sim) or an unsigned
 # IPA for devices (ios), sideloaded and signed by the installer.

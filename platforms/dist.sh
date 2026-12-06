@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION)
 DIST=dist
 STAGE=build/dist
-ALL="macos linux windows win9x dos web psp vita ios"
+ALL="macos linux windows win9x dos web psp vita android ios"
 PLATFORMS=${*:-$ALL}
 
 mkdir -p "$DIST"
@@ -64,6 +64,8 @@ for p in $PLATFORMS; do
         try psp make psp && package psp $(ls -d build/psp/*/) ;;
     vita)
         try vita make vita && package vita build/vita/*.vpk ;;
+    android)
+        try android make android && package android build/android/aitd.apk ;;
     ios)
         [ "$(uname -s)" = Darwin ] && try ios make ios && package ios build/ios/aitd.ipa ;;
     *)
