@@ -7,6 +7,12 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-06
+
+### Added
+- The releases include the Android APK, built in CI. It is signed with
+  the release key from the repository's secrets when they are set.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added
