@@ -7,6 +7,8 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
 ### Added
 - The GOG release of Alone in the Dark 3 runs from its folder as GOG
   installs it. The engine opens its cue sheet, `game.ins`, like a `.cue`,
