@@ -8,6 +8,8 @@ in the `VERSION` file, and `aitd --version` prints it.
 ## [Unreleased]
 
 ### Fixed
+- `AITD_DATA_DIR` set to a `.cue` with backslashes in its path, as on
+  Windows, did not open the image.
 - The DOS and Windows 95 and 98 builds compile and link again. The
   editor sources had initializers that Open Watcom does not accept, and
   the DOS build called `realpath`. `make dos` and `make win9x` also

@@ -101,6 +101,12 @@ static long msf_to_sectors(const char *msf)
 static void dir_of(const char *path, char *out, size_t size)
 {
     const char *slash = strrchr(path, '/');
+    const char *back = strrchr(path, '\\');
+
+    /* A Windows path may use either separator. */
+    if (back != NULL && (slash == NULL || back > slash)) {
+        slash = back;
+    }
 
     if (slash == NULL) {
         snprintf(out, size, ".");
