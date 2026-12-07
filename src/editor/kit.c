@@ -522,10 +522,13 @@ void kit_background(u8 *pixels, u8 *owner, const struct kit_scene *scene)
 
     /* the floor under the room's bounds, then every box */
     {
-        s16 o[3] = { scene->floor[0], 0, scene->floor[2] };
-        s16 u[3] = { (s16)(scene->floor[1] - scene->floor[0]), 0, 0 };
-        s16 v[3] = { 0, 0, (s16)(scene->floor[3] - scene->floor[2]) };
+        s16 o[3] = { 0, 0, 0 }, u[3] = { 0, 0, 0 }, v[3] = { 0, 0, 0 };
         s16 n[3] = { 0, -1, 0 };
+
+        o[0] = scene->floor[0];
+        o[2] = scene->floor[2];
+        u[0] = (s16)(scene->floor[1] - scene->floor[0]);
+        v[2] = (s16)(scene->floor[3] - scene->floor[2]);
 
         s_owner = 255;
         add_tiles(o, u, v, n, KIT_FLOOR, 9);

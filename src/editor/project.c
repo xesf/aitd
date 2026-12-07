@@ -2175,7 +2175,7 @@ int project_pack(const char *dir)
         char full[4096], line[4200];
         struct wbuf b2;
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__WATCOMC__)
         if (_fullpath(full, dir, sizeof(full)) == NULL) {
 #else
         if (realpath(dir, full) == NULL) {

@@ -42,9 +42,11 @@ static void font_key(int sc)
 static void enlarged(s16 left, s16 top)
 {
     u8 cell[CELL * CELL];
-    char text[2] = { (char)s_char, 0 };
+    char text[2];
     int x, y;
 
+    text[0] = (char)s_char;
+    text[1] = '\0';
     memset(cell, g_ed.black, sizeof(cell));
     ed_text_game(-100, -100, " ", g_ed.white);    /* binds the font in white */
     font_draw_string(cell, CELL, CELL, 2, 2 + font_ascent(), text);
@@ -91,9 +93,12 @@ static void font_draw(void)
     col = (s16)((l.bottom.x2 - l.bottom.x1 - 8) / COLUMNS);
     pitch = (s16)((l.bottom.y2 - top) / ((LAST - FIRST) / COLUMNS + 1));
     for (c = FIRST; c <= LAST; c++) {
-        char text[2] = { (char)c, 0 };
+        char text[2];
         s16 x = (s16)(l.bottom.x1 + 6 + ((c - FIRST) % COLUMNS) * col);
         s16 cy = (s16)(top + ((c - FIRST) / COLUMNS) * pitch);
+
+        text[0] = (char)c;
+        text[1] = '\0';
 
         if (c == s_char) {
             ed_rect((s16)(x - 2), (s16)(cy - 1), (s16)(x + col - 3), (s16)(cy + pitch - 2),

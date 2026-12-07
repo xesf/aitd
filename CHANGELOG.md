@@ -7,6 +7,12 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+### Fixed
+- The DOS and Windows 95 and 98 builds compile and link again. The
+  editor sources had initializers that Open Watcom does not accept, and
+  the DOS build called `realpath`. `make dos` and `make win9x` also
+  find the linker's system definitions without the Watcom tools on PATH.
+
 ## [0.6.1] - 2026-12-06
 
 ### Added

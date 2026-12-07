@@ -132,8 +132,13 @@ static void outline(const s16 *z, u8 colour)
 /* The corner of the selected box under the pointer: 2..5, or 0. */
 static int corner_at(const s16 *z, s16 mx, s16 my)
 {
-    s16 xs[2] = { px(z[0]), px(z[1]) }, ys[2] = { py(z[4]), py(z[5]) };
+    s16 xs[2], ys[2];
     int i;
+
+    xs[0] = px(z[0]);
+    xs[1] = px(z[1]);
+    ys[0] = py(z[4]);
+    ys[1] = py(z[5]);
 
     for (i = 0; i < 4; i++) {
         if (abs(mx - xs[i & 1]) <= 3 && abs(my - ys[i >> 1]) <= 3) {

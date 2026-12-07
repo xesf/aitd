@@ -54,22 +54,30 @@ void wb_u8(struct wbuf *b, u8 v)
 
 void wb_u16(struct wbuf *b, u16 v)
 {
-    u8 p[2] = { (u8)v, (u8)(v >> 8) };
+    u8 p[2];
 
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
     wb_bytes(b, p, 2);
 }
 
 void wb_u16_be(struct wbuf *b, u16 v)
 {
-    u8 p[2] = { (u8)(v >> 8), (u8)v };
+    u8 p[2];
 
+    p[0] = (u8)(v >> 8);
+    p[1] = (u8)v;
     wb_bytes(b, p, 2);
 }
 
 void wb_u32(struct wbuf *b, u32 v)
 {
-    u8 p[4] = { (u8)v, (u8)(v >> 8), (u8)(v >> 16), (u8)(v >> 24) };
+    u8 p[4];
 
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+    p[2] = (u8)(v >> 16);
+    p[3] = (u8)(v >> 24);
     wb_bytes(b, p, 4);
 }
 

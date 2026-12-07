@@ -294,8 +294,12 @@ static void model_draw(void)
     /* animations on the left of the bottom, the body and the controls on the right */
     x = (s16)(l.bottom.x1 + 200);
     {
-        struct ed_box anims = { l.bottom.x1, l.bottom.y1, (s16)(x - 2), l.bottom.y2 };
+        struct ed_box anims;
 
+        anims.x1 = l.bottom.x1;
+        anims.y1 = l.bottom.y1;
+        anims.x2 = (s16)(x - 2);
+        anims.y2 = l.bottom.y2;
         y = ed_panel(&anims, "LISTANIM.PAK");
         s_anim_row = s_anim + 1;
         if (ed_list(anims.x1, y, anims.x2, anims.y2, s_anim_count + 1, &s_anim_row,
@@ -305,8 +309,12 @@ static void model_draw(void)
         }
     }
     {
-        struct ed_box info = { x, l.bottom.y1, l.bottom.x2, l.bottom.y2 };
+        struct ed_box info;
 
+        info.x1 = x;
+        info.y1 = l.bottom.y1;
+        info.x2 = l.bottom.x2;
+        info.y2 = l.bottom.y2;
         y = (s16)(ed_panel(&info, "Body") + 3);
         x = (s16)(x + 4);
     }

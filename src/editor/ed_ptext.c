@@ -282,7 +282,10 @@ void ed_project_font_draw(int tab)
     zoom = zoom < 1 ? 1 : zoom;
     for (c = 0; c < KIT_FONT_CHARS; c++) {
         s16 cx = (s16)(l.bottom.x1 + (c % cols) * cell_w), cy = (s16)(y + (c / cols) * cell_h);
-        char one[2] = { (char)(c + 32), 0 };
+        char one[2];
+
+        one[0] = (char)(c + 32);
+        one[1] = '\0';
 
         if (c + 32 == s_char) {
             ed_rect(cx, cy, (s16)(cx + cell_w - 1), (s16)(cy + cell_h - 1), g_ed.select);

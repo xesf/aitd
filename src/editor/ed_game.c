@@ -199,9 +199,14 @@ static void view_draw(void)
 /* Moves an actor along one axis: both positions and its box. */
 static void actor_move(struct actor *a, int axis, int delta)
 {
-    s16 *room[3] = { &a->room_x, &a->room_y, &a->room_z };
-    s16 *world[3] = { &a->world_x, &a->world_y, &a->world_z };
+    s16 *room[3], *world[3];
 
+    room[0] = &a->room_x;
+    room[1] = &a->room_y;
+    room[2] = &a->room_z;
+    world[0] = &a->world_x;
+    world[1] = &a->world_y;
+    world[2] = &a->world_z;
     *room[axis] = (s16)(*room[axis] + delta);
     *world[axis] = (s16)(*world[axis] + delta);
     a->zv[axis * 2] = (s16)(a->zv[axis * 2] + delta);
@@ -258,7 +263,11 @@ static void inspector(const struct ed_box *box, s16 y)
 
     if (a != NULL) {
         const char *names[3] = { "X", "Y", "Z" };
-        s16 pos[3] = { a->room_x, a->room_y, a->room_z };
+        s16 pos[3];
+
+        pos[0] = a->room_x;
+        pos[1] = a->room_y;
+        pos[2] = a->room_z;
 
         for (i = 0; i < 3; i++) {
             if ((d = field(i == 1 ? x2 : x, (s16)(y + (i == 2) * row), names[i], pos[i], -32000,
@@ -293,8 +302,12 @@ static void inspector(const struct ed_box *box, s16 y)
                  a->col_by);
         ed_text(x, (s16)(y + 2 + ed_line()), line, g_ed.grey);
     } else {
-        s16 *pos[3] = { &o->x, &o->y, &o->z };
+        s16 *pos[3];
         const char *names[3] = { "X", "Y", "Z" };
+
+        pos[0] = &o->x;
+        pos[1] = &o->y;
+        pos[2] = &o->z;
 
         for (i = 0; i < 3; i++) {
             if ((d = field(i == 1 ? x2 : x, (s16)(y + (i == 2) * row), names[i], *pos[i], -32000,

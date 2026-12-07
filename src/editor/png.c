@@ -172,8 +172,12 @@ static u32 crc(u32 c, const u8 *p, size_t n)
 
 static void put_be32(struct wbuf *b, u32 v)
 {
-    u8 p[4] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v };
+    u8 p[4];
 
+    p[0] = (u8)(v >> 24);
+    p[1] = (u8)(v >> 16);
+    p[2] = (u8)(v >> 8);
+    p[3] = (u8)v;
     wb_bytes(b, p, 4);
 }
 

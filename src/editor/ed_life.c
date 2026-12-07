@@ -477,8 +477,12 @@ static void life_draw(void)
 
     listing.x2 = 419;
     {
-        struct ed_box track = { 421, listing.y1, (s16)(ed_width() - 1), listing.y2 };
+        struct ed_box track;
 
+        track.x1 = 421;
+        track.y1 = listing.y1;
+        track.x2 = (s16)(ed_width() - 1);
+        track.y2 = listing.y2;
         track_pane(&track);
     }
     snprintf(line, sizeof(line), "LISTLIFE %d of %d, %d bytes", s_entry, s_count, s_size);

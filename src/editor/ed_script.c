@@ -261,8 +261,16 @@ void ed_script_draw(int tab)
     raster_reset_clip();
 
     {
-        struct ed_box text = { 161, top, 459, bottom };
-        struct ed_box track = { 461, top, (s16)(ed_width() - 1), bottom };
+        struct ed_box text, track;
+
+        text.x1 = 161;
+        text.y1 = top;
+        text.x2 = 459;
+        text.y2 = bottom;
+        track.x1 = 461;
+        track.y1 = top;
+        track.x2 = (s16)(ed_width() - 1);
+        track.y2 = bottom;
 
         s_area.highlight = ed_highlight_script;
         if (s_loaded >= 0) {

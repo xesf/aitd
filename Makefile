@@ -101,7 +101,8 @@ else
 WATCOM_BIN := $(WATCOM)/binl64
 endif
 WCC        := WATCOM=$(WATCOM) $(WATCOM_BIN)/wcc386
-WLINK      := WATCOM=$(WATCOM) $(WATCOM_BIN)/wlink
+# wlink finds its system definitions (wlink.lnk) on PATH.
+WLINK      := PATH="$(WATCOM_BIN):$$PATH" WATCOM=$(WATCOM) $(WATCOM_BIN)/wlink
 WCC_FLAGS  := -za99 -6s -otexan -zp4 -zq -wcd=201 -DAITD_VERSION='"$(VERSION)"' -i=src -i=$(WATCOM)/h
 
 W9X_BUILD  := $(BUILD)/win9x

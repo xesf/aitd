@@ -91,7 +91,13 @@ void ed_input_frame(void)
 
 int ed_hover(s16 x1, s16 y1, s16 x2, s16 y2)
 {
-    struct ed_box b = { x1, y1, x2, y2 };
+    struct ed_box b;
+
+    /* Open Watcom takes only constants in an initializer. */
+    b.x1 = x1;
+    b.y1 = y1;
+    b.x2 = x2;
+    b.y2 = y2;
 
     return !g_ed_mouse.captured && inside(&b, g_ed_mouse.x, g_ed_mouse.y);
 }
