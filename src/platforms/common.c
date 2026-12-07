@@ -76,24 +76,37 @@ void platform_make_dir(const char *path)
 
 /* A .cue sheet in the data folder is the game CD in the drive: installed
  * files are read from the folder, files only on the disc come out of the
- * image, and CD audio plays from its tracks. */
+ * image, and CD audio plays from its tracks. The GOG release's sheet is
+ * game.ins; a .cue is taken before it. "._" files are the notes macOS
+ * leaves beside copied files, not sheets. */
 static void open_disc_in_folder(const char *dir)
 {
-    char path[1024];
+    char path[1024], ins[1024] = "";
     DIR *handle;
     struct dirent *entry;
 
     if ((handle = opendir(dir)) == NULL) {
         return;
     }
+    path[0] = '\0';
     while ((entry = readdir(handle)) != NULL) {
+        if (strncmp(entry->d_name, "._", 2) == 0) {
+            continue;
+        }
         if (has_suffix(entry->d_name, ".cue")) {
             snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name);
-            cdimage_open(path, dir);
             break;
+        }
+        if (ins[0] == '\0' && has_suffix(entry->d_name, ".ins")) {
+            snprintf(ins, sizeof(ins), "%s/%s", dir, entry->d_name);
         }
     }
     closedir(handle);
+    if (path[0] != '\0') {
+        cdimage_open(path, dir);
+    } else if (ins[0] != '\0') {
+        cdimage_open(ins, dir);
+    }
 }
 
 const char *common_data_dir(void)
@@ -108,7 +121,7 @@ const char *common_data_dir(void)
     env = getenv("AITD_DATA_DIR");
     if (env != NULL && env[0] != '\0') {
         snprintf(cached, sizeof(cached), "%s", env);
-        if (has_suffix(env, ".cue")) {
+        if (has_suffix(env, ".cue") || has_suffix(env, ".ins")) {
             /* A disc image: the folder that holds it is the data folder,
              * and the files copied out of the image and the saves go
              * there. */
@@ -173,7 +186,7 @@ int platform_is_directory(const char *path)
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-static int resolve_in(const char *dir, const char *name, char *out, size_t out_size)
+int platform_find_in_dir(const char *dir, const char *name, char *out, size_t out_size)
 {
     DIR *handle;
     struct dirent *entry;
@@ -222,7 +235,7 @@ int platform_resolve_path(const char *name, char *out, size_t out_size)
     }
 
     if (platform_is_directory(platform_edit_dir())
-        && resolve_in(platform_edit_dir(), name, out, out_size)) {
+        && platform_find_in_dir(platform_edit_dir(), name, out, out_size)) {
         return 1;
     }
 
@@ -230,11 +243,11 @@ int platform_resolve_path(const char *name, char *out, size_t out_size)
         char sub[1024];
 
         snprintf(sub, sizeof(sub), "%s/%s", dir, s_overlay_dir);
-        if (resolve_in(sub, name, out, out_size)) {
+        if (platform_find_in_dir(sub, name, out, out_size)) {
             return 1;
         }
     }
-    if (resolve_in(dir, name, out, out_size)) {
+    if (platform_find_in_dir(dir, name, out, out_size)) {
         return 1;
     }
     if (cdimage_is_open()) {

@@ -2,11 +2,19 @@
  * cdimage.c - game data and CD audio read from a BIN/CUE disc image.
  *
  * A CUE sheet is text: FILE names a data file (BINARY, MOTOROLA for big
- * endian audio, or WAVE), TRACK gives the number and the sector layout
+ * endian audio, or WAVE; an Ogg Vorbis file is told by its contents
+ * whatever the type says), TRACK gives the number and the sector layout
  * (MODE1/2048, MODE1/2352, MODE2/2352, AUDIO), and INDEX 01 the start of
  * the track as minutes:seconds:frames, 75 frames a second, from the start
  * of its file. A track runs to the next track of the same file or to the
- * end of the file.
+ * end of the file. An Ogg Vorbis file holds one track, all of it.
+ *
+ * The GOG release of Alone in the Dark 3 names its sheet game.ins and its
+ * data track game.gog, and keeps the audio tracks as Ogg Vorbis files. A
+ * sheet written on Windows may name its files with backslashes and in
+ * another case than the files have on disk. A file that is missing takes
+ * only its own tracks away: without the data track's file the image still
+ * plays its audio tracks.
  *
  * In a 2352 byte MODE1 sector the 2048 bytes of user data start at 16; in
  * MODE2 form 1 at 24. The file system is ISO 9660: the primary volume
@@ -54,6 +62,8 @@ struct cue_file {
     char path[1024];
     int wave;               /* WAVE: samples after the RIFF header */
     int big_endian;         /* MOTOROLA */
+    int ogg;                /* Ogg Vorbis: decoded by the mixer, whole */
+    int missing;            /* named by the sheet, but not there */
     long data_start;        /* where the sectors start */
     long size;
 };
@@ -140,19 +150,40 @@ static int add_file(const char *cue_dir, const char *name, const char *type)
 {
     struct cue_file *f;
     FILE *fp;
+    char local[512], *c;
+    u8 magic[4];
 
     if (s_file_count >= MAX_FILES) {
         return 0;
     }
     f = &s_files[s_file_count];
     memset(f, 0, sizeof(*f));
-    snprintf(f->path, sizeof(f->path), "%s/%s", cue_dir, name);
+    snprintf(local, sizeof(local), "%s", name);
+    for (c = local; *c != '\0'; c++) {
+        if (*c == '\\') {
+            *c = '/';
+        }
+    }
+    if (!platform_find_in_dir(cue_dir, local, f->path, sizeof(f->path))) {
+        snprintf(f->path, sizeof(f->path), "%s/%s", cue_dir, local);
+    }
     f->wave = name_cmp(type, "WAVE") == 0;
     f->big_endian = name_cmp(type, "MOTOROLA") == 0;
     fp = fopen(f->path, "rb");
     if (fp == NULL) {
+        /* Its tracks are silent, or, for the data track, the installed
+         * files are read as they are; the rest of the image works. */
         fprintf(stderr, "cdimage: %s is missing\n", f->path);
-        return 0;
+        f->missing = 1;
+        s_file_count++;
+        return 1;
+    }
+    if (fread(magic, 1, 4, fp) == 4 && memcmp(magic, "OggS", 4) == 0) {
+        f->ogg = 1;
+        f->wave = 0;
+        fclose(fp);
+        s_file_count++;
+        return 1;
     }
     if (f->wave) {
         f->data_start = wave_data_start(fp);
@@ -246,6 +277,10 @@ static int parse_cue(const char *cue_path)
         if (t->start < 0) {
             return 0;
         }
+        if (s_files[t->file].ogg) {
+            t->length = 1;      /* not known before decoding: present */
+            continue;
+        }
         if (i + 1 < s_track_count && s_tracks[i + 1].file == t->file) {
             const struct cue_track *n = &s_tracks[i + 1];
             end = n->index0 >= 0 ? n->index0 : n->start;
@@ -259,10 +294,15 @@ static int parse_cue(const char *cue_path)
 
 static int read_sector(u32 lba, u8 *out)
 {
-    const struct cue_file *f = &s_files[s_data->file];
+    const struct cue_file *f;
     FILE *fp;
     long at;
     int ok;
+
+    if (s_data == NULL || s_files[s_data->file].missing || s_files[s_data->file].ogg) {
+        return 0;
+    }
+    f = &s_files[s_data->file];
 
     if ((long)lba >= s_data->length) {
         return 0;
@@ -386,21 +426,32 @@ int cdimage_open(const char *cue_path, const char *cache_dir)
     }
     for (i = 0; i < s_track_count && s_tracks[i].audio; i++) {
     }
-    if (i == s_track_count) {
-        return 0;
-    }
-    s_data = &s_tracks[i];
-    if (!read_sector(16, pvd) || pvd[0] != 1 || memcmp(pvd + 1, "CD001", 5) != 0) {
-        fprintf(stderr, "cdimage: %s has no ISO 9660 data track\n", cue_path);
-        return 0;
-    }
+    s_data = i < s_track_count ? &s_tracks[i] : NULL;
     s_entries = calloc(MAX_ENTRIES, sizeof(*s_entries));
     if (s_entries == NULL) {
         return 0;
     }
     s_entry_count = 0;
-    walk_dir(rd32(pvd + 156 + 2), rd32(pvd + 156 + 10), "", 0);
-    find_root();
+    s_root[0] = '\0';
+    if (!read_sector(16, pvd) || pvd[0] != 1 || memcmp(pvd + 1, "CD001", 5) != 0) {
+        int audio = 0;
+
+        for (i = 0; i < s_track_count; i++) {
+            audio |= s_tracks[i].audio;
+        }
+        if (!audio) {
+            fprintf(stderr, "cdimage: %s has no ISO 9660 data track\n", cue_path);
+            free(s_entries);
+            s_entries = NULL;
+            return 0;
+        }
+        /* Only the audio: the game's files are read as they are. */
+        fprintf(stderr, "cdimage: %s: no data track to read, only the audio tracks\n",
+                cue_path);
+    } else {
+        walk_dir(rd32(pvd + 156 + 2), rd32(pvd + 156 + 10), "", 0);
+        find_root();
+    }
     snprintf(s_cache, sizeof(s_cache), "%s", cache_dir);
     s_open = 1;
     fprintf(stderr, "cdimage: %s, %d tracks, %d files, game folder \"%s\"\n",
@@ -516,6 +567,12 @@ int cdimage_audio_location(int track, char *path, size_t path_size, long *offset
     }
     f = &s_files[t->file];
     snprintf(path, path_size, "%s", f->path);
+    if (f->ogg) {
+        *offset = 0;
+        *frames = 0;
+        *big_endian = 0;
+        return 1;
+    }
     *offset = f->data_start + t->start * SECTOR_RAW;
     *frames = (u32)t->length * (SECTOR_RAW / 4);
     *big_endian = f->big_endian;
@@ -536,7 +593,7 @@ short *cdimage_read_audio(int track, u32 *frames)
             t = &s_tracks[i];
         }
     }
-    if (t == NULL || t->length <= 0) {
+    if (t == NULL || t->length <= 0 || s_files[t->file].ogg) {
         return NULL;
     }
     f = &s_files[t->file];

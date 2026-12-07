@@ -118,6 +118,10 @@ void platform_error_box(const char *caption, const char *message);
  * directory. Needed on case sensitive filesystems; the original opened
  * "itd_ress.pak" and "DEFINES.ITD" verbatim. */
 int platform_resolve_path(const char *name, char *out, size_t out_size);
+
+/* `name` in the folder `dir`, matched without regard to case, as
+ * `dir/<name as it is on disk>` in `out`. Returns 1 when it is there. */
+int platform_find_in_dir(const char *dir, const char *name, char *out, size_t out_size);
 /* The folder of files saved by the editor: AITD_EDIT_DIR, else "edits" in
  * the data folder. platform_resolve_path looks there first, so a saved
  * file replaces the shipped one. */

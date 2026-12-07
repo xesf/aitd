@@ -37,13 +37,14 @@ int cdimage_extract_all(void);
 
 /* Audio track `track` (1 based, as on the disc) as 16 bit stereo samples
  * at 44.1 kHz. Returns a malloc'd buffer the caller frees, or NULL when
- * the track is missing or not audio. `frames` receives the frame count. */
+ * the track is missing, not audio, or an Ogg Vorbis file. `frames` receives the frame count. */
 short *cdimage_read_audio(int track, u32 *frames);
 
 /* Where audio track `track` lies, for reading it a piece at a time: the
  * file, the byte offset of its first sample and its length in stereo
- * frames. `big_endian` is set for MOTOROLA files. Returns 0 when the track
- * is missing or not audio. */
+ * frames. `big_endian` is set for MOTOROLA files. A track that is an Ogg
+ * Vorbis file has offset 0 and 0 frames: decode the whole file. Returns 0
+ * when the track is missing or not audio. */
 int cdimage_audio_location(int track, char *path, size_t path_size, long *offset,
                            u32 *frames, int *big_endian);
 

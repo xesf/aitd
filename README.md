@@ -105,13 +105,34 @@ The DOS release of Alone in the Dark 3 (floors in `ETAGE` files) runs
 from its CD image as well as the Windows release.
 
 The engine reads MODE1 and MODE2 data tracks (2048 or 2352 byte
-sectors) and audio tracks in BINARY, MOTOROLA or WAVE files. It does not
-read MDX, MDS or CCD images. Convert those to BIN/CUE first.
+sectors) and audio tracks in BINARY, MOTOROLA, WAVE or Ogg Vorbis files.
+It does not read MDX, MDS or CCD images. Convert those to BIN/CUE first.
+A file that the sheet names but that is missing only silences its own
+tracks.
+
+### The GOG release of Alone in the Dark 3
+
+The GOG release is a CD image whose music is in Ogg Vorbis files. Copy
+the game's folder from the GOG installation into `data/INDARK3` as it
+is:
+
+```
+data/INDARK3/   the installed files, AN1.PAK, ...
+                game.ins      the cue sheet
+                game.gog      the data track
+                Track02.ogg, Track03.ogg, ...
+```
+
+The engine opens `game.ins` like a `.cue` sheet (a `.cue` in the same
+folder comes first). The sheet's file names may use backslashes and any
+case. Without `game.gog` the engine reads the installed files and still
+plays the music. Ogg Vorbis files at another rate than 44.1 kHz are
+converted as they play.
 
 Without an image, Alone in the Dark 3 and the CD release of Alone in the
 Dark play their music from ripped tracks. Rip the audio tracks into the data folder as
 `track02.m4a`, `track03.m4a` and so on, numbered as on the CD. The engine
-also accepts `.mp3`, `.wav` and `.aiff` files. Without the tracks these
+also accepts `.ogg`, `.mp3`, `.wav` and `.aiff` files. Without the tracks these
 games play no music. The floppy release of Alone in the Dark plays its
 AdLib music from `LISTMUS.PAK`.
 

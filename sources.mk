@@ -88,7 +88,8 @@ ENGINE_SRC := \
 	src/editor/ed_anims.c \
 	src/editor/ed_check.c \
 	src/platforms/common.c \
-	src/platforms/mixer.c
+	src/platforms/mixer.c \
+	src/platforms/vorbis.c
 
 # Shared by the hosts with no system MIDI synthesizer or no keyboard.
 SOUNDFONT_SRC := src/platforms/midi_tsf.c

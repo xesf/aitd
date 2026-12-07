@@ -22,7 +22,7 @@ Put `aitd.exe` in the game folder, or set `AITD_DATA_DIR`. The window opens
 at 640 x 480; `AITD_WINDOW_SCALE=2` doubles it.
 
 The CD releases play their music from a BIN/CUE image in the data folder,
-or from ripped tracks named `track02.wav` (or `.mp3`) and so on.
+or from ripped tracks named `track02.wav` (or `.ogg` or `.mp3`) and so on.
 
 ## Gamepad
 

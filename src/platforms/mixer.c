@@ -7,7 +7,9 @@
  * that is voice 0. Time Gate mixes ten channels (TG320.EX_ 0x451c20), each
  * with its own volume; they are voices 0..MIXER_VOICES - 1. The
  * music comes from the AdLib renderer (music.c), or from CD audio: a track
- * of the disc image, or a ripped track beside the data.
+ * of the disc image, or a ripped track beside the data. A track may be an
+ * Ogg Vorbis file (the GOG release of Alone in the Dark 3), decoded here a
+ * block at a time.
  *
  * Replaces sound_init (0x402d9b), the sample playback fed from
  * g_cache_sample (0x444a98) and cdaudio_init (0x401010), which drove a
@@ -23,6 +25,7 @@
 #include "platform.h"
 #include "platforms/backend.h"
 #include "platforms/mutex.h"
+#include "platforms/vorbis.h"
 
 static aitd_mutex s_lock = AITD_MUTEX_INIT;
 
@@ -52,9 +55,20 @@ static int s_cd_swap;                   /* big-endian samples */
 static short s_cd_block[CD_BLOCK * 2];
 static u32 s_cd_block_at, s_cd_block_len;   /* frames held in s_cd_block */
 
+/* Or an Ogg Vorbis track, decoded into s_cd_block. Its own rate is
+ * stepped to the mixer's exactly: each output frame adds the track's rate
+ * to a counter of MIXER_RATE parts, so a 48 kHz file does not drift. */
+static stb_vorbis *s_ogg;
+static int s_ogg_channels;              /* 1 or 2, as decoded */
+static u32 s_ogg_rate;                  /* the file's frames per second */
+static u32 s_ogg_at;                    /* frame within the decoded block */
+static u32 s_ogg_part;                  /* MIXER_RATE parts of the next frame */
+static int s_ogg_ended;
+
 static int s_audio_open;
 
 static void cd_render(short *out, int frames, int rate);
+static void ogg_render(short *out, int frames, int rate);
 
 /* Slow hosts (the PSP) render the music generator at a fraction of the
  * output rate and repeat each sample; an emulated OPL at 44.1 kHz takes
@@ -66,7 +80,7 @@ static void cd_render(short *out, int frames, int rate);
 static void music_render(short *out, int frames)
 {
 #if MIXER_MUSIC_DIVISOR > 1
-    if (s_music_render != cd_render) {
+    if (s_music_render != cd_render && s_music_render != ogg_render) {
         static short low[4096];
         int n = frames / MIXER_MUSIC_DIVISOR, i;
 
@@ -304,6 +318,81 @@ static void cd_render(short *out, int frames, int rate)
     }
 }
 
+/* Called with the lock held. */
+static void ogg_render(short *out, int frames, int rate)
+{
+    int i;
+
+    (void)rate;     /* the mixer runs at the CD rate */
+    for (i = 0; i < frames; i++) {
+        u32 at;
+
+        while (!s_ogg_ended && s_ogg_at >= s_cd_block_len) {
+            s_ogg_at -= s_cd_block_len;
+            s_cd_block_len = (u32)stb_vorbis_get_samples_short_interleaved(
+                s_ogg, s_ogg_channels, s_cd_block, CD_BLOCK * s_ogg_channels);
+            if (s_cd_block_len == 0) {
+                s_ogg_ended = 1;
+            }
+        }
+        if (s_ogg_ended) {
+            out[i] = 0;
+            continue;
+        }
+        at = s_ogg_at;
+        out[i] = s_ogg_channels == 1 ? s_cd_block[at]
+               : (short)(((int)s_cd_block[at * 2] + s_cd_block[at * 2 + 1]) / 2);
+        s_ogg_part += s_ogg_rate;
+        s_ogg_at += s_ogg_part / MIXER_RATE;
+        s_ogg_part %= MIXER_RATE;
+    }
+}
+
+/* An Ogg Vorbis file, from the start to the end. */
+static int ogg_start(const char *path)
+{
+    stb_vorbis_info info;
+    stb_vorbis *v;
+    int err = 0;
+
+    v = stb_vorbis_open_filename(path, &err, NULL);
+    if (v == NULL) {
+        fprintf(stderr, "cd audio: cannot decode %s (%d)\n", path, err);
+        return 0;
+    }
+    info = stb_vorbis_get_info(v);
+    if (info.channels < 1 || info.sample_rate == 0) {
+        stb_vorbis_close(v);
+        return 0;
+    }
+    aitd_mutex_lock(&s_lock);
+    s_ogg = v;
+    s_ogg_channels = info.channels == 1 ? 1 : 2;
+    s_ogg_rate = info.sample_rate;
+    s_ogg_at = 0;
+    s_ogg_part = 0;
+    s_ogg_ended = 0;
+    s_cd_block_len = 0;
+    s_music_render = ogg_render;
+    aitd_mutex_unlock(&s_lock);
+    return 1;
+}
+
+/* Ogg Vorbis files start with an "OggS" page, whatever their name. */
+static int is_ogg(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    char magic[4];
+    int ogg;
+
+    if (f == NULL) {
+        return 0;
+    }
+    ogg = fread(magic, 1, 4, f) == 4 && memcmp(magic, "OggS", 4) == 0;
+    fclose(f);
+    return ogg;
+}
+
 static u32 le32(const u8 *p)
 {
     return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
@@ -382,7 +471,8 @@ void platform_cdaudio_play_track(int track)
         if (getenv("AITD_TRACE") != NULL) {
             fprintf(stderr, "cd track %d from the disc image: %u frames\n", track, frames);
         }
-        if (cd_start(path, offset, frames, swap)) {
+        if (frames == 0 && is_ogg(path) ? ogg_start(path)
+                                        : cd_start(path, offset, frames, swap)) {
             return;
         }
     }
@@ -390,6 +480,10 @@ void platform_cdaudio_play_track(int track)
     snprintf(name, sizeof(name), "track%02d.wav", track);
     if (platform_resolve_path(name, path, sizeof(path))
         && wav_location(path, &offset, &frames) && cd_start(path, offset, frames, 0)) {
+        return;
+    }
+    snprintf(name, sizeof(name), "track%02d.ogg", track);
+    if (platform_resolve_path(name, path, sizeof(path)) && is_ogg(path) && ogg_start(path)) {
         return;
     }
     for (i = 0; i < sizeof(ext) / sizeof(ext[0]); i++) {
@@ -412,6 +506,15 @@ void platform_cdaudio_stop(void)
         s_cd_frames = s_cd_pos = 0;
         aitd_mutex_unlock(&s_lock);
     }
+    if (s_ogg != NULL) {
+        aitd_mutex_lock(&s_lock);
+        if (s_music_render == ogg_render) {
+            s_music_render = NULL;
+        }
+        stb_vorbis_close(s_ogg);
+        s_ogg = NULL;
+        aitd_mutex_unlock(&s_lock);
+    }
     backend_cd_file_stop();
 }
 
@@ -419,6 +522,9 @@ int platform_cdaudio_playing(void)
 {
     if (s_cd_file != NULL) {
         return s_cd_pos < s_cd_frames;
+    }
+    if (s_ogg != NULL) {
+        return !s_ogg_ended;
     }
     return backend_cd_file_playing();
 }

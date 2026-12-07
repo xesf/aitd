@@ -7,6 +7,22 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+### Added
+- The GOG release of Alone in the Dark 3 runs from its folder as GOG
+  installs it. The engine opens its cue sheet, `game.ins`, like a `.cue`,
+  and plays the music from its Ogg Vorbis files (`Track02.ogg` and so
+  on). Without the data track's `game.gog` it reads the installed files
+  and still plays the music.
+- CD audio plays from Ogg Vorbis files on every platform: tracks that a
+  cue sheet names, and ripped tracks named `track02.ogg` and so on. Files
+  at another rate than 44.1 kHz are converted as they play.
+
+### Changed
+- A file that a cue sheet names but that is missing now silences only
+  its own tracks. The whole image used to fail to open.
+- A cue sheet may name its files with backslashes and in any case, as
+  sheets written on Windows do.
+
 ### Fixed
 - `AITD_DATA_DIR` set to a `.cue` with backslashes in its path, as on
   Windows, did not open the image.
