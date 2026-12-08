@@ -7,16 +7,20 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-08
+
 ### Added
 - The CD release of Alone in the Dark 2 plays its music from the CD
   audio tracks, from a disc image or from ripped `.ogg`, `.mp3` or `.wav`
   tracks, and reads the documents aloud that the CD voices. The track of
   each tune and of each page comes from the game's own tables. Without
   the tracks the game plays the AdLib music as before.
+- `AITD_LIFE=all` with `--stage=life-text` prints every life script.
+
+### Changed
 - The CD release of Alone in the Dark without its audio tracks plays the
   AdLib music of `LISTMUS.PAK`, as the floppy release does, instead of
   none. Alone in the Dark 1 and 2 now pick their music the same way.
-- `AITD_LIFE=all` with `--stage=life-text` prints every life script.
 
 ## [0.7.1] - 2026-12-08
 
