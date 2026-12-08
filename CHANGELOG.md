@@ -7,6 +7,8 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-08
+
 ### Fixed
 - Alone in the Dark 3 from GOG plays its music. GOG keeps the tracks in
   a `MUSIC` folder (`MUSIC/Track02.ogg`), and the engine looked for them
