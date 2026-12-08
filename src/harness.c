@@ -339,7 +339,8 @@ int harness_run(int argc, char **argv)
     }
 
     if (strcmp(stage, "life-text") == 0) {
-        /* AITD_LIFE=<n>: script n of LISTLIFE.PAK as text (writer.h). */
+        /* AITD_LIFE=<n>: script n of LISTLIFE.PAK as text (writer.h), or
+         * AITD_LIFE=all for every script. */
         const char *env = getenv("AITD_LIFE");
         u32 size = 0;
         u8 *script;
@@ -350,6 +351,17 @@ int harness_run(int argc, char **argv)
             /* AITD_TRACK=<n>: track n of LISTTRAK.PAK instead */
             script = pak_load("LISTTRAK.PAK", atoi(getenv("AITD_TRACK")), &size);
             text = script != NULL ? track_disassemble(script, size) : NULL;
+        } else if (env != NULL && strcmp(env, "all") == 0) {
+            /* AITD_LIFE=all: every script, each after a "# script n" line */
+            int n;
+
+            for (n = 0; (script = pak_load("LISTLIFE.PAK", n, &size)) != NULL; n++) {
+                text = life_disassemble(script, size);
+                printf("# script %d\n%s", n, text != NULL ? text : "");
+                free(text);
+                mem_free(script);
+            }
+            text = NULL;
         } else {
             script = pak_load("LISTLIFE.PAK", env != NULL ? atoi(env) : 0, &size);
             text = script != NULL ? life_disassemble(script, size) : NULL;
