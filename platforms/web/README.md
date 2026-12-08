@@ -39,8 +39,9 @@ an action. A gamepad works too, with the layout in
 Sound starts with the game. Time Gate's music is MIDI, which the page
 plays from a General MIDI soundfont: put a `.sf2` file in the game folder
 before you import it. The CD music of Alone in the Dark 3 and of the CD
-release of Alone in the Dark 1 plays from ripped `track02.wav` or
-`track02.ogg` files and so on, as disc images are not imported.
+release of Alone in the Dark 1 plays from ripped `track02.wav`,
+`track02.ogg` or `track02.mp3` files and so on, as disc images are not
+imported.
 
 ## How it works
 

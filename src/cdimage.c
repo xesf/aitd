@@ -2,15 +2,15 @@
  * cdimage.c - game data and CD audio read from a BIN/CUE disc image.
  *
  * A CUE sheet is text: FILE names a data file (BINARY, MOTOROLA for big
- * endian audio, or WAVE; an Ogg Vorbis file is told by its contents
- * whatever the type says), TRACK gives the number and the sector layout
+ * endian audio, WAVE, or MP3; an Ogg Vorbis or MP3 file is told by its
+ * contents or its name whatever the type says), TRACK gives the number and the sector layout
  * (MODE1/2048, MODE1/2352, MODE2/2352, AUDIO), and INDEX 01 the start of
  * the track as minutes:seconds:frames, 75 frames a second, from the start
  * of its file. A track runs to the next track of the same file or to the
  * end of the file. An Ogg Vorbis file holds one track, all of it.
  *
- * The GOG release of Alone in the Dark 3 names its sheet game.ins and its
- * data track game.gog, and keeps the audio tracks as Ogg Vorbis files. A
+ * The GOG releases name the sheet game.ins and the data track game.gog,
+ * and keep the audio tracks as Ogg Vorbis or MP3 files. A
  * sheet written on Windows may name its files with backslashes and in
  * another case than the files have on disk. A file that is missing takes
  * only its own tracks away: without the data track's file the image still
@@ -62,7 +62,7 @@ struct cue_file {
     char path[1024];
     int wave;               /* WAVE: samples after the RIFF header */
     int big_endian;         /* MOTOROLA */
-    int ogg;                /* Ogg Vorbis: decoded by the mixer, whole */
+    int whole;              /* Ogg Vorbis or MP3: one track, all of it */
     int missing;            /* named by the sheet, but not there */
     long data_start;        /* where the sectors start */
     long size;
@@ -146,6 +146,13 @@ static long wave_data_start(FILE *fp)
     return 0;
 }
 
+static int is_mp3_name(const char *name)
+{
+    size_t n = strlen(name);
+
+    return n >= 4 && name_cmp(name + n - 4, ".mp3") == 0;
+}
+
 static int add_file(const char *cue_dir, const char *name, const char *type)
 {
     struct cue_file *f;
@@ -178,8 +185,10 @@ static int add_file(const char *cue_dir, const char *name, const char *type)
         s_file_count++;
         return 1;
     }
-    if (fread(magic, 1, 4, fp) == 4 && memcmp(magic, "OggS", 4) == 0) {
-        f->ogg = 1;
+    if (fread(magic, 1, 4, fp) == 4
+        && (memcmp(magic, "OggS", 4) == 0 || memcmp(magic, "ID3", 3) == 0
+            || name_cmp(type, "MP3") == 0 || is_mp3_name(local))) {
+        f->whole = 1;
         f->wave = 0;
         fclose(fp);
         s_file_count++;
@@ -277,7 +286,7 @@ static int parse_cue(const char *cue_path)
         if (t->start < 0) {
             return 0;
         }
-        if (s_files[t->file].ogg) {
+        if (s_files[t->file].whole) {
             t->length = 1;      /* not known before decoding: present */
             continue;
         }
@@ -299,7 +308,7 @@ static int read_sector(u32 lba, u8 *out)
     long at;
     int ok;
 
-    if (s_data == NULL || s_files[s_data->file].missing || s_files[s_data->file].ogg) {
+    if (s_data == NULL || s_files[s_data->file].missing || s_files[s_data->file].whole) {
         return 0;
     }
     f = &s_files[s_data->file];
@@ -567,7 +576,7 @@ int cdimage_audio_location(int track, char *path, size_t path_size, long *offset
     }
     f = &s_files[t->file];
     snprintf(path, path_size, "%s", f->path);
-    if (f->ogg) {
+    if (f->whole) {
         *offset = 0;
         *frames = 0;
         *big_endian = 0;
@@ -593,7 +602,7 @@ short *cdimage_read_audio(int track, u32 *frames)
             t = &s_tracks[i];
         }
     }
-    if (t == NULL || t->length <= 0 || s_files[t->file].ogg) {
+    if (t == NULL || t->length <= 0 || s_files[t->file].whole) {
         return NULL;
     }
     f = &s_files[t->file];

@@ -89,6 +89,7 @@ ENGINE_SRC := \
 	src/editor/ed_check.c \
 	src/platforms/common.c \
 	src/platforms/mixer.c \
+	src/platforms/mp3.c \
 	src/platforms/vorbis.c
 
 # Shared by the hosts with no system MIDI synthesizer or no keyboard.

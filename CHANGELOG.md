@@ -7,6 +7,16 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+### Fixed
+- Alone in the Dark 3 from GOG plays its music. GOG keeps the tracks in
+  a `MUSIC` folder (`MUSIC/Track02.ogg`), and the engine looked for them
+  only next to the game files. Ripped tracks may now be in a `music`
+  folder too.
+- MP3 music plays on every platform, as the GOG release of Alone in the
+  Dark has it. Only macOS and Windows played MP3 files, and a cue sheet
+  that named one played noise. The engine now decodes MP3 itself, with
+  minimp3, from a cue sheet or as ripped `track02.mp3` files.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

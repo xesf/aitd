@@ -8,8 +8,8 @@
  * with its own volume; they are voices 0..MIXER_VOICES - 1. The
  * music comes from the AdLib renderer (music.c), or from CD audio: a track
  * of the disc image, or a ripped track beside the data. A track may be an
- * Ogg Vorbis file (the GOG release of Alone in the Dark 3), decoded here a
- * block at a time.
+ * Ogg Vorbis file (the GOG release of Alone in the Dark 3) or an MP3 file
+ * (the GOG release of Alone in the Dark), decoded here a block at a time.
  *
  * Replaces sound_init (0x402d9b), the sample playback fed from
  * g_cache_sample (0x444a98) and cdaudio_init (0x401010), which drove a
@@ -24,6 +24,7 @@
 #include "cdimage.h"
 #include "platform.h"
 #include "platforms/backend.h"
+#include "platforms/mp3.h"
 #include "platforms/mutex.h"
 #include "platforms/vorbis.h"
 
@@ -55,20 +56,24 @@ static int s_cd_swap;                   /* big-endian samples */
 static short s_cd_block[CD_BLOCK * 2];
 static u32 s_cd_block_at, s_cd_block_len;   /* frames held in s_cd_block */
 
-/* Or an Ogg Vorbis track, decoded into s_cd_block. Its own rate is
+/* Or an Ogg Vorbis or MP3 track, decoded into s_cd_block. Its own rate is
  * stepped to the mixer's exactly: each output frame adds the track's rate
  * to a counter of MIXER_RATE parts, so a 48 kHz file does not drift. */
 static stb_vorbis *s_ogg;
-static int s_ogg_channels;              /* 1 or 2, as decoded */
-static u32 s_ogg_rate;                  /* the file's frames per second */
-static u32 s_ogg_at;                    /* frame within the decoded block */
-static u32 s_ogg_part;                  /* MIXER_RATE parts of the next frame */
-static int s_ogg_ended;
+static FILE *s_mp3;
+static mp3dec_t s_mp3_dec;
+static u8 s_mp3_buf[16384];             /* the file, read ahead */
+static size_t s_mp3_len;                /* bytes held in s_mp3_buf */
+static int s_dec_channels;              /* 1 or 2, as decoded */
+static u32 s_dec_rate;                  /* the file's frames per second */
+static u32 s_dec_at;                    /* frame within the decoded block */
+static u32 s_dec_part;                  /* MIXER_RATE parts of the next frame */
+static int s_dec_ended;
 
 static int s_audio_open;
 
 static void cd_render(short *out, int frames, int rate);
-static void ogg_render(short *out, int frames, int rate);
+static void decoded_render(short *out, int frames, int rate);
 
 /* Slow hosts (the PSP) render the music generator at a fraction of the
  * output rate and repeat each sample; an emulated OPL at 44.1 kHz takes
@@ -80,7 +85,7 @@ static void ogg_render(short *out, int frames, int rate);
 static void music_render(short *out, int frames)
 {
 #if MIXER_MUSIC_DIVISOR > 1
-    if (s_music_render != cd_render && s_music_render != ogg_render) {
+    if (s_music_render != cd_render && s_music_render != decoded_render) {
         static short low[4096];
         int n = frames / MIXER_MUSIC_DIVISOR, i;
 
@@ -318,8 +323,46 @@ static void cd_render(short *out, int frames, int rate)
     }
 }
 
+/* MP3 frames into s_cd_block, in the channels of the first frame, until it
+ * is full. Returns the frames decoded, 0 at the end of the file. */
+static u32 mp3_decode_block(void)
+{
+    static short pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
+    u32 got = 0;
+
+    while (got + 1152 <= CD_BLOCK) {
+        mp3dec_frame_info_t info;
+        int samples, k;
+
+        if (s_mp3_len < sizeof(s_mp3_buf)) {
+            s_mp3_len += fread(s_mp3_buf + s_mp3_len, 1, sizeof(s_mp3_buf) - s_mp3_len, s_mp3);
+        }
+        if (s_mp3_len == 0) {
+            break;
+        }
+        samples = mp3dec_decode_frame(&s_mp3_dec, s_mp3_buf, (int)s_mp3_len, pcm, &info);
+        if (info.frame_bytes == 0) {
+            s_mp3_len = 0;      /* no frame in what is left: the end */
+            break;
+        }
+        s_mp3_len -= (size_t)info.frame_bytes;
+        memmove(s_mp3_buf, s_mp3_buf + info.frame_bytes, s_mp3_len);
+        for (k = 0; k < samples; k++, got++) {
+            int l = pcm[k * info.channels], r = pcm[k * info.channels + info.channels - 1];
+
+            if (s_dec_channels == 1) {
+                s_cd_block[got] = (short)((l + r) / 2);
+            } else {
+                s_cd_block[got * 2] = (short)l;
+                s_cd_block[got * 2 + 1] = (short)r;
+            }
+        }
+    }
+    return got;
+}
+
 /* Called with the lock held. */
-static void ogg_render(short *out, int frames, int rate)
+static void decoded_render(short *out, int frames, int rate)
 {
     int i;
 
@@ -327,24 +370,26 @@ static void ogg_render(short *out, int frames, int rate)
     for (i = 0; i < frames; i++) {
         u32 at;
 
-        while (!s_ogg_ended && s_ogg_at >= s_cd_block_len) {
-            s_ogg_at -= s_cd_block_len;
-            s_cd_block_len = (u32)stb_vorbis_get_samples_short_interleaved(
-                s_ogg, s_ogg_channels, s_cd_block, CD_BLOCK * s_ogg_channels);
+        while (!s_dec_ended && s_dec_at >= s_cd_block_len) {
+            s_dec_at -= s_cd_block_len;
+            s_cd_block_len = s_ogg != NULL
+                ? (u32)stb_vorbis_get_samples_short_interleaved(
+                      s_ogg, s_dec_channels, s_cd_block, CD_BLOCK * s_dec_channels)
+                : mp3_decode_block();
             if (s_cd_block_len == 0) {
-                s_ogg_ended = 1;
+                s_dec_ended = 1;
             }
         }
-        if (s_ogg_ended) {
+        if (s_dec_ended) {
             out[i] = 0;
             continue;
         }
-        at = s_ogg_at;
-        out[i] = s_ogg_channels == 1 ? s_cd_block[at]
+        at = s_dec_at;
+        out[i] = s_dec_channels == 1 ? s_cd_block[at]
                : (short)(((int)s_cd_block[at * 2] + s_cd_block[at * 2 + 1]) / 2);
-        s_ogg_part += s_ogg_rate;
-        s_ogg_at += s_ogg_part / MIXER_RATE;
-        s_ogg_part %= MIXER_RATE;
+        s_dec_part += s_dec_rate;
+        s_dec_at += s_dec_part / MIXER_RATE;
+        s_dec_part %= MIXER_RATE;
     }
 }
 
@@ -367,13 +412,60 @@ static int ogg_start(const char *path)
     }
     aitd_mutex_lock(&s_lock);
     s_ogg = v;
-    s_ogg_channels = info.channels == 1 ? 1 : 2;
-    s_ogg_rate = info.sample_rate;
-    s_ogg_at = 0;
-    s_ogg_part = 0;
-    s_ogg_ended = 0;
+    s_dec_channels = info.channels == 1 ? 1 : 2;
+    s_dec_rate = info.sample_rate;
+    s_dec_at = 0;
+    s_dec_part = 0;
+    s_dec_ended = 0;
     s_cd_block_len = 0;
-    s_music_render = ogg_render;
+    s_music_render = decoded_render;
+    aitd_mutex_unlock(&s_lock);
+    return 1;
+}
+
+/* An MP3 file, from the start to the end. Its first frame gives the rate
+ * and the channels. */
+static int mp3_start(const char *path)
+{
+    mp3dec_frame_info_t info;
+    FILE *f = fopen(path, "rb");
+    u8 head[10];
+    long skip = 0;
+
+    if (f == NULL) {
+        return 0;
+    }
+    /* An ID3v2 tag ahead of the frames: syncsafe size, and a footer. */
+    if (fread(head, 1, 10, f) == 10 && memcmp(head, "ID3", 3) == 0) {
+        skip = 10 + (((long)head[6] & 0x7f) << 21 | ((long)head[7] & 0x7f) << 14
+                     | ((long)head[8] & 0x7f) << 7 | ((long)head[9] & 0x7f))
+             + ((head[5] & 0x10) ? 10 : 0);
+    }
+    aitd_mutex_lock(&s_lock);
+    s_mp3 = f;
+    fseek(s_mp3, skip, SEEK_SET);
+    mp3dec_init(&s_mp3_dec);
+    s_mp3_len = fread(s_mp3_buf, 1, sizeof(s_mp3_buf), s_mp3);
+    /* The first frame's header, found without decoding it. */
+    memset(&info, 0, sizeof(info));
+    if (s_mp3_len > 0) {
+        mp3dec_decode_frame(&s_mp3_dec, s_mp3_buf, (int)s_mp3_len, NULL, &info);
+    }
+    if (info.frame_bytes == 0 || info.hz <= 0 || info.channels <= 0) {
+        s_mp3 = NULL;
+        aitd_mutex_unlock(&s_lock);
+        fclose(f);
+        fprintf(stderr, "cd audio: cannot decode %s\n", path);
+        return 0;
+    }
+    mp3dec_init(&s_mp3_dec);
+    s_dec_channels = info.channels == 1 ? 1 : 2;
+    s_dec_rate = (u32)info.hz;
+    s_dec_at = 0;
+    s_dec_part = 0;
+    s_dec_ended = 0;
+    s_cd_block_len = 0;
+    s_music_render = decoded_render;
     aitd_mutex_unlock(&s_lock);
     return 1;
 }
@@ -455,9 +547,21 @@ static int cd_start(const char *path, long offset, u32 frames, int swap)
     return 1;
 }
 
+/* A ripped track in the data folder, or in its music folder, where the GOG
+ * releases keep them (MUSIC/Track02.ogg). */
+static int resolve_track(const char *name, char *path, size_t path_size)
+{
+    char dir[1024];
+
+    return platform_resolve_path(name, path, path_size)
+        || (platform_find_in_dir(common_data_dir(), "music", dir, sizeof(dir))
+            && platform_is_directory(dir)
+            && platform_find_in_dir(dir, name, path, path_size));
+}
+
 void platform_cdaudio_play_track(int track)
 {
-    static const char *const ext[] = { "m4a", "mp3", "aiff", "aif" };
+    static const char *const ext[] = { "m4a", "aiff", "aif" };
     char path[1024];
     char name[64];
     long offset = 0;
@@ -471,24 +575,29 @@ void platform_cdaudio_play_track(int track)
         if (getenv("AITD_TRACE") != NULL) {
             fprintf(stderr, "cd track %d from the disc image: %u frames\n", track, frames);
         }
-        if (frames == 0 && is_ogg(path) ? ogg_start(path)
-                                        : cd_start(path, offset, frames, swap)) {
+        if (frames != 0 ? cd_start(path, offset, frames, swap)
+                        : is_ogg(path) ? ogg_start(path)
+                                       : mp3_start(path) || backend_cd_file_play(path)) {
             return;
         }
     }
 
     snprintf(name, sizeof(name), "track%02d.wav", track);
-    if (platform_resolve_path(name, path, sizeof(path))
+    if (resolve_track(name, path, sizeof(path))
         && wav_location(path, &offset, &frames) && cd_start(path, offset, frames, 0)) {
         return;
     }
     snprintf(name, sizeof(name), "track%02d.ogg", track);
-    if (platform_resolve_path(name, path, sizeof(path)) && is_ogg(path) && ogg_start(path)) {
+    if (resolve_track(name, path, sizeof(path)) && is_ogg(path) && ogg_start(path)) {
+        return;
+    }
+    snprintf(name, sizeof(name), "track%02d.mp3", track);
+    if (resolve_track(name, path, sizeof(path)) && mp3_start(path)) {
         return;
     }
     for (i = 0; i < sizeof(ext) / sizeof(ext[0]); i++) {
         snprintf(name, sizeof(name), "track%02d.%s", track, ext[i]);
-        if (platform_resolve_path(name, path, sizeof(path)) && backend_cd_file_play(path)) {
+        if (resolve_track(name, path, sizeof(path)) && backend_cd_file_play(path)) {
             return;
         }
     }
@@ -508,11 +617,20 @@ void platform_cdaudio_stop(void)
     }
     if (s_ogg != NULL) {
         aitd_mutex_lock(&s_lock);
-        if (s_music_render == ogg_render) {
+        if (s_music_render == decoded_render) {
             s_music_render = NULL;
         }
         stb_vorbis_close(s_ogg);
         s_ogg = NULL;
+        aitd_mutex_unlock(&s_lock);
+    }
+    if (s_mp3 != NULL) {
+        aitd_mutex_lock(&s_lock);
+        if (s_music_render == decoded_render) {
+            s_music_render = NULL;
+        }
+        fclose(s_mp3);
+        s_mp3 = NULL;
         aitd_mutex_unlock(&s_lock);
     }
     backend_cd_file_stop();
@@ -523,8 +641,8 @@ int platform_cdaudio_playing(void)
     if (s_cd_file != NULL) {
         return s_cd_pos < s_cd_frames;
     }
-    if (s_ogg != NULL) {
-        return !s_ogg_ended;
+    if (s_ogg != NULL || s_mp3 != NULL) {
+        return !s_dec_ended;
     }
     return backend_cd_file_playing();
 }
