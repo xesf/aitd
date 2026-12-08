@@ -7,6 +7,10 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+### Fixed
+- Blood asked for by a script when no actor hit (in the opening of Alone
+  in the Dark 2) no longer reads outside the actor table.
+
 ## [0.7.2] - 2026-12-08
 
 ### Added

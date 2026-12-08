@@ -309,10 +309,15 @@ void special_spawn(s16 type)
                        a->beta, a->gamma, a->zv);
         break;
     case SPECIAL_BLOOD: {
-        /* At the hot point of whoever hit this actor. */
+        /* At the hot point of whoever hit this actor; a script can ask for
+         * blood when nothing did (hit_by -1), and then there is no point. */
         struct actor *saved = g_cur_actor;
-        struct actor *h = &g_actors[a->hit_by];
+        struct actor *h;
 
+        if (a->hit_by < 0) {
+            break;
+        }
+        h = &g_actors[a->hit_by];
         g_cur_actor = h;
         special_create(SPECIAL_BLOOD, (s16)(h->hot_point[0] + h->room_x + h->step_x),
                        (s16)(h->hot_point[2] + h->room_z + h->step_z),
