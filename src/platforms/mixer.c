@@ -559,6 +559,29 @@ static int resolve_track(const char *name, char *path, size_t path_size)
             && platform_find_in_dir(dir, name, path, path_size));
 }
 
+int platform_cdaudio_has_track(int track)
+{
+    static const char *const ext[] = { "wav", "ogg", "mp3", "m4a", "aiff", "aif" };
+    char path[1024];
+    char name[64];
+    long offset;
+    u32 frames;
+    int swap;
+    size_t i;
+
+    if (cdimage_is_open()
+        && cdimage_audio_location(track, path, sizeof(path), &offset, &frames, &swap)) {
+        return 1;
+    }
+    for (i = 0; i < sizeof(ext) / sizeof(ext[0]); i++) {
+        snprintf(name, sizeof(name), "track%02d.%s", track, ext[i]);
+        if (resolve_track(name, path, sizeof(path))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void platform_cdaudio_play_track(int track)
 {
     static const char *const ext[] = { "m4a", "aiff", "aif" };

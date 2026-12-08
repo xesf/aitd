@@ -86,7 +86,8 @@ enum inventory_style {
 
 /* Where MUSIC takes its tunes from. */
 enum music_source {
-    MUSIC_CD,           /* CD audio tracks (AITD3) */
+    MUSIC_CD,           /* CD audio tracks (AITD3, the CD releases of AITD1
+                           and AITD2) */
     MUSIC_ADLIB,        /* LISTMUS.PAK, Infogrames' AdLib format (AITD1, AITD2,
                            Jack) */
     MUSIC_MIDI,         /* WINMUS.PAK, standard MIDI files (Time Gate for

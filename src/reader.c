@@ -189,6 +189,51 @@ static void keep_samples_going(u8 *index)
     }
 }
 
+/*
+ * The CD release of AITD2 reads some documents aloud from the disc's
+ * audio tracks: page p of text t plays the p-th track of t's row, when the
+ * row's first one is there (AITD2.EXE, LZEXE packed: 30 byte rows of ten
+ * 3 byte entries at DS:0xd5 of the unpacked image, a 16 bit length in
+ * seconds then the track; the reader at 0x12faf plays them). The texts are
+ * those of READ, numbered as text_reader numbers them.
+ */
+static const struct {
+    s16 text;
+    u8 tracks[10];
+} s_aitd2_voices[] = {
+    {  1, { 44, 47, 48, 49, 50, 55, 56, 57, 58 } },
+    {  3, { 29 } },
+    { 22, { 23, 24, 25, 26 } },
+    { 23, { 44, 51, 52 } },
+    { 24, { 39 } },
+    { 37, { 40, 41, 42, 43 } },
+    { 38, { 33, 34, 35, 36 } },
+    { 39, { 63 } },
+    { 41, { 27, 28 } },
+    { 42, { 37, 38 } },
+    { 43, { 44, 45, 46 } },
+    { 44, { 59, 60, 61, 62 } },
+    { 46, { 30, 31, 32 } },
+    { 48, { 44, 53, 54 } },
+};
+
+/* The tracks text `text` is read aloud from, or NULL. */
+static const u8 *aitd2_voice(s16 text)
+{
+    size_t i;
+
+    if (game_id() != GAME_AITD2 || game_current()->music_source != MUSIC_CD
+        || !g_cdaudio_ready || !g_voice_allowed) {
+        return NULL;
+    }
+    for (i = 0; i < sizeof(s_aitd2_voices) / sizeof(s_aitd2_voices[0]); i++) {
+        if (s_aitd2_voices[i].text == text) {
+            return s_aitd2_voices[i].tracks;
+        }
+    }
+    return NULL;
+}
+
 static void voice_play(s16 track)
 {
     platform_cdaudio_play_track(g_voice_cfg_value + track);   /* 0x40110a */
@@ -216,6 +261,7 @@ s16 text_reader(s16 text, s16 xmin, s16 ymin, s16 xmax, s16 ymax, s16 mode,
     s16 previous = -1;
     s16 voice = 0;
     int voice_on = 0;
+    const u8 *page_voice = aitd2_voice(text);
     int first = 1;
     int quit = 0;
     u8 sample_index = 0;
@@ -406,6 +452,9 @@ page_done:
             }
         }
         voc_page(page);
+        if (page_voice != NULL && page < 10 && page_voice[page] != 0) {
+            platform_cdaudio_play_track(page_voice[page]);
+        }
         (void)previous;
 
         if (mode == READER_AUTO) {
@@ -479,7 +528,7 @@ page_done:
         s_voc_page = -1;
     }
     g_reader_voc = -1;
-    if (voice_on) {
+    if (voice_on || page_voice != NULL) {
         platform_cdaudio_stop();   /* 0x4011ce */
         if (g_music_pending != -1) {
             music_play(g_music_pending);

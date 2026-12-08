@@ -131,13 +131,16 @@ Its audio tracks may be Ogg Vorbis or MP3 files. Without `game.gog` the
 engine reads the installed files and still plays the music. Ogg Vorbis
 files at another rate than 44.1 kHz are converted as they play.
 
-Without an image, Alone in the Dark 3 and the CD release of Alone in the
-Dark play their music from ripped tracks. Rip the audio tracks into the
-data folder, or into a `music` folder in it, as `track02.ogg`,
-`track03.ogg` and so on, numbered as on the CD. Every platform plays
-`.ogg`, `.mp3` and `.wav` files. macOS also plays `.m4a` and `.aiff`
-files. Without the tracks these games play no music. The floppy release
-of Alone in the Dark plays its AdLib music from `LISTMUS.PAK`.
+Without an image, the CD releases of Alone in the Dark, Alone in the
+Dark 2 and Alone in the Dark 3 play their music from ripped tracks. Rip
+the audio tracks into the data folder, or into a `music` folder in it,
+as `track02.ogg`, `track03.ogg` and so on, numbered as on the CD. Every
+platform plays `.ogg`, `.mp3` and `.wav` files. macOS also plays `.m4a`
+and `.aiff` files. Without the tracks, Alone in the Dark 1 and 2 play
+the AdLib music of `LISTMUS.PAK`, as their floppy releases do (Alone in
+the Dark 1 has fewer AdLib tunes than CD tracks), and Alone in the Dark 3,
+which has no AdLib music, plays none. The CD release of Alone in the
+Dark 2 also reads some documents aloud from its tracks.
 
 ## Run
 

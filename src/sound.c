@@ -578,6 +578,14 @@ void sound_set_volumes(int sample, int music)
     }
 }
 
+/* The CD release of AITD2 plays tune n of LISTMUS.PAK's numbering from
+ * this audio track of the disc (AITD2.EXE, LZEXE packed: the table at
+ * DS:0x96 of the unpacked image, 3 bytes a tune, the track after a 16 bit
+ * length in seconds; read by the music routine at 0x328a). */
+static const u8 s_aitd2_cd_music[21] = {
+    21, 9, 7, 5, 4, 18, 8, 10, 14, 11, 12, 6, 13, 20, 15, 2, 3, 16, 17, 19, 22
+};
+
 void music_play(s16 music)
 {
     s16 track = music;
@@ -601,6 +609,10 @@ void music_play(s16 music)
     if (music >= 0) {
         if (game_id() == GAME_AITD1) {
             platform_cdaudio_play_track(track);   /* INDARK.EXE 0x6e67 */
+        } else if (game_id() == GAME_AITD2) {
+            if (music < (s16)sizeof(s_aitd2_cd_music)) {
+                platform_cdaudio_play_track(s_aitd2_cd_music[music]);
+            }
         } else {
             if (music == 21) {
                 track = (s16)(g_voice_cfg_value + 21);

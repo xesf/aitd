@@ -98,6 +98,9 @@ void platform_cdaudio_shutdown(void);
 void platform_cdaudio_play_track(int track);
 void platform_cdaudio_stop(void);
 int platform_cdaudio_playing(void);
+/* Whether audio track `track` is there to play: in the disc image or as
+ * a ripped track file. */
+int platform_cdaudio_has_track(int track);
 
 /* A standard MIDI file, played through the host's General MIDI synth. */
 int platform_midi_play(const void *data, u32 size, int loop);

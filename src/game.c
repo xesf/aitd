@@ -234,16 +234,31 @@ const struct game_profile *game_detect(void)
         dos.hyb_frame = 0;                 /* and their 16 bit offset sprites */
         s_current = &dos;
     }
-    if (s_current->id == GAME_AITD1 && file_present("000000.VOC")) {
+    if (s_current->id == GAME_AITD1 && file_present("000000.VOC")
+        && platform_cdaudio_has_track(2)) {
         /* The CD release (speech in VOC files): INDARK.EXE PlayMusic
-         * (0x6c2b) only plays CD audio, track = the MUSIC number, and its
-         * scripts number the music that way; LISTMUS.PAK is a leftover
-         * of the floppy release that this build never opens. */
+         * (0x6c2b) only plays CD audio, track = the MUSIC number. The
+         * floppy release has the same scripts and the same LISTMUS.PAK,
+         * and plays tune n of it for MUSIC n (none past its 8 tunes):
+         * without the tracks the CD release plays the music that way, as
+         * the CD release of AITD2 does. */
         static struct game_profile cd;
 
         cd = *s_current;
         cd.music_source = MUSIC_CD;
         s_current = &cd;
+    }
+    if (s_current->id == GAME_AITD2 && platform_cdaudio_has_track(2)) {
+        /* The CD release: AITD2.EXE plays its music from the disc's audio
+         * tracks when the drive has them (its table in sound.c), and the
+         * AdLib tunes of LISTMUS.PAK only without. Ripped tracks count as
+         * the disc, here and for AITD1. AITD3 has no AdLib music: without
+         * its tracks it plays none. */
+        static struct game_profile cd2;
+
+        cd2 = *s_current;
+        cd2.music_source = MUSIC_CD;
+        s_current = &cd2;
     }
     if (s_project) {
         /* No intro: the title menu, then the start room. The interface
