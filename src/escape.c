@@ -52,7 +52,8 @@ static const s16 s_framed_rows[] = {
 
 static int escape_framed(void)
 {
-    return game_current()->menu_style == MENU_STYLE_FRAMED;
+    /* Jack skips the title menu, but still uses the framed pause menu. */
+    return game_current()->menu_style == MENU_STYLE_FRAMED || game_id() == GAME_JACK;
 }
 
 static s16 escape_rows(void)

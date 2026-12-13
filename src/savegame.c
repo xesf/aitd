@@ -491,7 +491,8 @@ static void save_screen_draw_plain(struct save_screen *s)
     u8 normal = 0xff, hi = 0xf3, shadow = 0xff;
     int i;
 
-    if (game_current()->menu_style == MENU_STYLE_FRAMED) {
+        /* Jack has no title menu, but uses the same framed save screens. */
+    if (game_current()->menu_style == MENU_STYLE_FRAMED || game_id() == GAME_JACK) {
         save_screen_draw_framed(s);
         return;
     }
