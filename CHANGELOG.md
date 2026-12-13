@@ -7,7 +7,12 @@ in the `VERSION` file, and `aitd --version` prints it.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-13
+
 ### Fixed
+- Jack in the Dark opens its in-game menu again, and saving and loading
+  work. The menu opened on a black screen since Jack started without a
+  title menu. Reported and first fixed by BigEvilXIII.
 - Blood asked for by a script when no actor hit (in the opening of Alone
   in the Dark 2) no longer reads outside the actor table.
 
