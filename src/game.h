@@ -63,12 +63,12 @@ enum font_format {
                            DOS AITD3) */
 };
 
-/* Main menu presentation. */
+/* Menu presentation: the title menu, and the escape menu and save screens
+ * in the game. */
 enum menu_style {
     MENU_STYLE_PICTURE, /* ITD_RESS picture and four text rows (AITD3) */
     MENU_STYLE_FRAMED,  /* a sprite frame and three text rows (AITD1, AITD2,
                            Jack) */
-    MENU_STYLE_NONE,    /* straight into the game (Jack in the Dark) */
     MENU_STYLE_RING     /* seven icons around a medallion (Time Gate,
                            TG320.EX_ 0x405f6b) */
 };
@@ -167,6 +167,10 @@ struct game_profile {
     int intro_floor, intro_room;
 
     enum font_format font_format;
+
+    int skip_title_menu;            /* straight into the game (Jack): the
+                                       menu style still draws the escape
+                                       menu and the save screens */
 };
 
 /* Chooses a profile by probing the data directory. AITD_GAME overrides the

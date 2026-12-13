@@ -815,9 +815,10 @@ int menu_ring_options(void)
 /* Runs the title's own menu; returns -2 for AITD3's, which menu.c draws. */
 int menu_style_run(void)
 {
-    switch (game_current()->menu_style) {
-    case MENU_STYLE_NONE:
+    if (game_current()->skip_title_menu) {
         return MENU_RESULT_NEW_GAME;
+    }
+    switch (game_current()->menu_style) {
     case MENU_STYLE_FRAMED:
         return framed_menu();
     case MENU_STYLE_RING:

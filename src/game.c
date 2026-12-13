@@ -49,7 +49,8 @@ static const struct game_profile s_aitd1 = {
     NULL, 0, NULL, boot_aitd1_intro, boot_aitd1_attract, boot_aitd1_new_game, MENU_STYLE_FRAMED, INVENTORY_FRAMED, -1,
     MUSIC_ADLIB, "LISTMUS.PAK", -1,
     0, 0, 7, 1,
-    FONT_BITMAP
+    FONT_BITMAP,
+    0
 };
 
 static const struct game_profile s_jack = {
@@ -60,10 +61,11 @@ static const struct game_profile s_jack = {
     54, 70, LIFE_DIALECT_AITD2,
     1, 0, 1, 0,
     "LISTSAMP", { 14, 0x50, 8, 0xd0, 0, 185 },
-    SEQUENCES(s_sequences_jack), NULL, NULL, NULL, NULL, MENU_STYLE_NONE, INVENTORY_FRAMED, 2,
+    SEQUENCES(s_sequences_jack), NULL, NULL, NULL, NULL, MENU_STYLE_FRAMED, INVENTORY_FRAMED, 2,
     MUSIC_ADLIB, "LISTMUS.PAK", -1,
     16, 1, -1, -1,
-    FONT_BITMAP
+    FONT_BITMAP,
+    1
 };
 
 static const struct game_profile s_aitd2 = {
@@ -77,7 +79,8 @@ static const struct game_profile s_aitd2 = {
     SEQUENCES(s_sequences_aitd2), NULL, NULL, NULL, NULL, MENU_STYLE_FRAMED, INVENTORY_PICTURE, 59,
     MUSIC_ADLIB, "LISTMUS.PAK", -1,
     8, 7, 8, 0,
-    FONT_BITMAP
+    FONT_BITMAP,
+    0
 };
 
 static const struct game_profile s_aitd3 = {
@@ -91,7 +94,8 @@ static const struct game_profile s_aitd3 = {
     NULL, 0, NULL, NULL, NULL, NULL, MENU_STYLE_PICTURE, INVENTORY_DIMMED, -1,
     MUSIC_CD, NULL, -1,
     0, 12, 1, 0,
-    FONT_GLYPH_RECORDS
+    FONT_GLYPH_RECORDS,
+    0
 };
 
 static const struct game_profile s_timegate = {
@@ -105,7 +109,8 @@ static const struct game_profile s_timegate = {
     NULL, 0, s_intro_timegate, NULL, NULL, NULL, MENU_STYLE_RING, INVENTORY_ICONS, -1,
     MUSIC_TG_DOS, "MUSIC.PAK", 0,
     0, 5, -1, -1,
-    FONT_GLYPH_RECORDS
+    FONT_GLYPH_RECORDS,
+    0
 };
 
 /* The Windows build keeps ITD_RESS and LISTHYB in a folder per resolution. */
@@ -277,6 +282,7 @@ const struct game_profile *game_detect(void)
         project.boot_attract = NULL;
         project.boot_new_game = NULL;
         project.menu_style = MENU_STYLE_FRAMED;
+        project.skip_title_menu = 0;
         project.menu_palette = ITD_RESS_ESCAPE_MENU;
         project.inventory_style = INVENTORY_FRAMED;
         project.hyb_frame = 0;
