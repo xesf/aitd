@@ -12,6 +12,13 @@ games from their original data files:
 | Time Gate: Knight's Chase, DOS (1995) | `data/TIMEGATE` |
 | Time Gate: Knight's Chase, Windows (1996) | `data/KNIGHTS` |
 
+| | | |
+|---|---|---|
+| ![Alone in the Dark](docs/screenshots/aitd1.png) | ![Jack in the Dark](docs/screenshots/jack.png) | ![Alone in the Dark 2](docs/screenshots/aitd2.png) |
+| Alone in the Dark | Jack in the Dark | Alone in the Dark 2 |
+| ![Alone in the Dark 3](docs/screenshots/aitd3.png) | ![Time Gate, DOS](docs/screenshots/timegate.png) | ![Time Gate, Windows](docs/screenshots/knights.png) |
+| Alone in the Dark 3 | Time Gate, DOS | Time Gate, Windows (640 x 400) |
+
 The base is `WAITD3.EXE`, the Windows build of Alone in the Dark 3. Each
 function comes from its disassembly, and the C code names the original
 address in a comment. The other titles add their own differences on top:
@@ -181,19 +188,7 @@ AITD_LANG=FRANCAIS make run-aitd1
 | P | Pause |
 | S | Sound on or off |
 | ; | Music on or off |
-| F10 | Open or close the editor (see below) |
-
-F10 opens the editor over the main menu or the game, and F10 or Esc goes
-back to where you were. The editor shows the running game's data: the
-pictures of `ITD_RESS.PAK`, the models of `LISTBODY.PAK` (Page Up and
-Page Down, or `[` and `]`, play the animations of `LISTANIM.PAK` on
-them), the font, the
-text table, and the life scripts of `LISTLIFE.PAK` as listings with the
-game's variables at their current values. In the life listing, Enter
-goes to the script of the next object in the room, and `>` marks the
-lines the script ran the last time it ran. Tab or the number keys switch between these viewers. The
-game's clock stops while the editor is open. The editor lives in
-`src/editor/`.
+| F10 | Open or close the [editor](#editor) |
 
 The number row chooses an action without opening the inventory. This is
 an addition: the original games have no such keys. The keys follow the
@@ -220,6 +215,49 @@ a choice in the inventory: some actions happen at once, such as drinking
 a flask, and others, such as Fight, Open/Search and Push, become the
 action that Space does. A key does nothing when no object you carry
 offers that action.
+
+## Editor
+
+F10 opens the editor over the main menu or the game. F10 or Esc goes
+back to where you were. The game's clock stops while the editor is open.
+Tab goes to the next viewer, and the keys 1 to 9 choose one of the first
+nine.
+
+| | |
+|---|---|
+| ![The Game viewer](docs/screenshots/editor-game.png) | ![The Life viewer](docs/screenshots/editor-life.png) |
+| Game: the running game, its actors and the floor plan | Life: a life script as a listing |
+| ![The Images viewer](docs/screenshots/editor-images.png) | ![The Cameras viewer](docs/screenshots/editor-cameras.png) |
+| Images: the pictures of `ITD_RESS.PAK` | Cameras: a camera of a project and its preview |
+
+These viewers show the data of the game that runs:
+
+| Viewer | What it shows |
+|---|---|
+| Game | The game picture with the actors' boxes, the selected actor's values, which you can change, and the floor plan. F5 runs or stops the game, and F6 runs one frame. |
+| Images | The pictures and palettes of `ITD_RESS.PAK` |
+| Models | The models of `LISTBODY.PAK`. Page Up and Page Down, or `[` and `]`, play the animations of `LISTANIM.PAK` on them. |
+| Font | The font |
+| Texts | The text table. A changed text is saved to the `edits` folder in the data folder, which the engine reads first. |
+| Life | The life scripts of `LISTLIFE.PAK` as listings. Enter goes to the script of the next object in the room, and a bar marks the lines that ran the last time the script ran. |
+| Vars | The game variables and flags, at their current values. Click a value to change it. |
+
+These viewers make a game of your own, a project. In one of the original
+games they show only a note. [docs/projects.md](docs/projects.md)
+explains projects.
+
+| Viewer | What you change |
+|---|---|
+| Rooms | The collision boxes and zones of each room, seen from above |
+| Cameras | The position and angle of each camera, with its picture |
+| Masks | The parts of a camera picture that are drawn again over the actors |
+| Objects | Every field of each object, and its place on the floor |
+| Tracks | The paths that objects walk |
+| Sounds | The sounds and the music |
+| Check | Finds the errors in a project before you build it |
+
+"Build and play" saves the project, builds it and plays it in the Game
+viewer. The editor is in `src/editor/`.
 
 ## Check every game
 
